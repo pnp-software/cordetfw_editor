@@ -414,6 +414,15 @@ def test_a_hidden_kind_and_numbers_survive_editing(w, item, hide_attrs):
     assert (edited.title, edited.p_kind, edited.s_kind, edited.n1, edited.n2) == ('Changed', 'CNS', 'TST', 5, 6)
 
 
+def test_a_stored_kind_which_is_not_a_choice_does_not_block_editing(w):
+    # Service does not show p_kind: a stored value which is not one of its choices (legacy data) is kept
+    service = make_item(w.project, 'Service', 'S', 'svc', title='T', value='v', p_kind='PR')
+    url = w.item_url('edit_spec_item', service)
+    assert w.client.post(url, w.form_payload(url, title='Changed')).status_code == 302
+    edited = refresh(service)
+    assert (edited.title, edited.p_kind) == ('Changed', 'PR')
+
+
 @pytest.mark.parametrize('hide_attrs', [remove_attrs, mark_hidden], ids=['removed', 'hidden_setting'])
 def test_copy_and_split_carry_the_hidden_values_over(w, item):
     copy_url = w.item_url('copy_spec_item', item)

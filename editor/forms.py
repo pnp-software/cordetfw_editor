@@ -245,6 +245,13 @@ class SpecItemForm(forms.Form):
             if not config['attrs'][field]['req_in_form']:
                 self.fields[field].required = False
 
+        # A choice the category does not show keeps its stored value (the views do not overwrite it), so a stored
+        # value which is not one of the choices must not block the form
+        for field in ('p_kind', 's_kind'):
+            stored = self.initial.get(field)
+            if field not in config['attrs'] and stored and stored not in [c[0] for c in self.fields[field].choices]:
+                self.fields[field].choices = list(self.fields[field].choices) + [(stored, stored)]
+
         # form-choice-empty-silent-default (Task 7.6b): in edit, copy and split mode a REQUIRED choice field whose
         # stored value is empty (or not one of the choices) gets a blank option, which is then the selected one.
         # Without it the browser would show and submit the first choice, silently storing it. Items with a valid

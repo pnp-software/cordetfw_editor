@@ -415,10 +415,10 @@ def test_several_problems_are_listed_and_counted(w, config):
 
 def test_data_that_conflicts_with_the_configuration_rolls_everything_back(w, config):
     bad = copy_config(config)
-    del bad['cats']['Requirement']['p_kind_choices']['STD']
+    del bad['cats']['Packet']['p_kind_choices']['TC']
     message = rejected(w, bad)                         # items, releases and the project exist when this is found
-    assert 'cats.Requirement.p_kind_choices' in message
-    assert 'STD' in message
+    assert 'cats.Packet.p_kind_choices' in message
+    assert 'TC' in message
 
 
 def test_a_stored_link_the_configuration_does_not_allow_rolls_everything_back(w, config):
@@ -430,7 +430,7 @@ def test_a_stored_link_the_configuration_does_not_allow_rolls_everything_back(w,
 def test_the_stored_configuration_of_other_projects_is_untouched_by_a_rejection(w, config):
     other, _ = make_project('Other', owner=w.owner)
     bad = copy_config(config)
-    del bad['cats']['Requirement']['p_kind_choices']['STD']
+    del bad['cats']['Packet']['p_kind_choices']['TC']
     rejected(w, bad)
     assert stored(other) == template_config()
     assert stored(Project.objects.get(name='Proj_original')) == config

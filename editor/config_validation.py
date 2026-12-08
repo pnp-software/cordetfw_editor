@@ -34,8 +34,8 @@ Rules:
 * `general`: `csv_sep`, `eol_sep`, `short_desc_len`, `max_depth`; server settings (`temp_dir`) are rejected.
 
 Compatibility with the stored data (only when a project is given): for every category kept in the
-configuration the stored `p_kind`/`s_kind` values must be choices (also when the attribute is hidden, because
-the edit form validates the hidden value) and the stored `p_link`/`s_link` pairs (item category, target
+configuration the stored `p_kind`/`s_kind` values must be choices where the category shows the attribute (the
+value of an attribute which is not shown is kept as it is) and the stored `p_link`/`s_link` pairs (item category, target
 category) must be allowed by the category's link rule, provided that the target category is kept too. Removing
 a category or an attribute (or hiding an attribute) is always allowed: the stored data is not touched, so nothing
 here requires data to change.
@@ -480,6 +480,9 @@ def _check_stored_data(cats, project, errors):
         if s_target is not None:
             links[(cat, 's_link', s_target)] += 1
     for (cat, kind, value), count in sorted(kinds.items()):
+        attrs = cats[cat].get('attrs')
+        if not isinstance(attrs, dict) or kind not in attrs or kind in hidden_attributes(cats[cat]):
+            continue                                    # not shown: the stored value is kept as it is
         choices = cats[cat].get(kind + '_choices')
         if value != '' and isinstance(choices, dict) and value not in choices:
             errors.append(config_error(key_path(key_path('cats', cat), kind + '_choices'),

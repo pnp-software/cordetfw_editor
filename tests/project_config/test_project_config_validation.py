@@ -817,11 +817,12 @@ def test_s_kind_is_checked_too(project):
     assert_error(config, 'cats.Requirement.s_kind_choices', 'stored s_kind value "TST" of 1 item(s)', project)
 
 
-def test_a_hidden_kind_attribute_is_still_checked(project):
+def test_a_kind_attribute_which_is_not_shown_is_not_checked(project):
+    # its stored values are kept as they are (the edit form accepts them)
     make_item(project, 'Packet', 'D', 'p', p_kind='TC')
     config = remove_attribute(base_config(), 'Packet', 'p_kind')
     del config['cats']['Packet']['p_kind_choices']['TC']
-    assert_error(config, 'cats.Packet.p_kind_choices', 'stored p_kind value "TC"', project)
+    assert_valid(config, project)
 
 
 def test_stored_values_of_a_category_which_is_not_in_the_configuration_are_ignored(project):
