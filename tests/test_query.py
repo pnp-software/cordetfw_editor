@@ -10,9 +10,9 @@ from django.test import RequestFactory
 
 from editor.models import SpecItem
 from editor.utilities import (get_domains, get_expand_items, get_previous_list,
-                              get_spec_item_query, make_obs_spec_item_copy,
+                              get_spec_item_aliases, get_spec_item_query, make_obs_spec_item_copy,
                               mark_spec_item_aliases_as_del, remove_spec_item_aliases,
-                              update_dom_name_in_val_set)
+                              update_spec_item_aliases)
 from tests.backend import is_mysql
 from tests.factories import (default_val_set, make_application, make_project, make_release,
                              make_spec_item, make_user, make_val_set)
@@ -515,7 +515,9 @@ def aliases():
     vs1 = make_val_set(project, 'VS1')
     vs2 = make_val_set(project, 'VS2')
     parent = make_spec_item(project, domain='Dom', name='Parent')
-    alias1 = make_spec_item(project, domain='Dom', name='Parent', val_set=vs1, p_link=parent)
+    # GitHub #100: a split instance has the category and domain:name of the original (was: alias1 also had
+    # p_link=parent, which split stored); alias2 is a legacy instance whose p_link points to the original
+    alias1 = make_spec_item(project, domain='Dom', name='Parent', val_set=vs1)
     alias2 = make_spec_item(project, domain='Dom', name='Parent', val_set=vs2, p_link=parent)
     in_default = make_spec_item(project, domain='Dom', name='ChildInDefault', p_link=parent)
     unrelated = make_spec_item(project, domain='Dom', name='Unrelated', val_set=vs1)
@@ -566,12 +568,16 @@ def test_mark_spec_item_aliases_as_del(aliases):
     assert SpecItem.objects.count() == 5
 
 
-def test_update_dom_name_in_val_set(aliases):
+def test_update_spec_item_aliases(aliases):
+    # GitHub #100 (was: update_dom_name_in_val_set(parent) after the change): the instances have the
+    # domain:name before the change, so they are determined first
     parent = aliases['parent']
+    instances = get_spec_item_aliases(parent)
+    assert instances == [aliases['alias1'], aliases['alias2']]
     parent.name = 'Renamed'
     parent.domain = 'NewDom'
     parent.save()
-    update_dom_name_in_val_set(parent)
+    update_spec_item_aliases(parent, instances, ('domain', 'name'))
     for key in ('alias1', 'alias2'):
         item = SpecItem.objects.get(pk=aliases[key].pk)
         assert (item.domain, item.name) == ('NewDom', 'Renamed')
@@ -581,18 +587,21 @@ def test_update_dom_name_in_val_set(aliases):
     assert (unrelated.domain, unrelated.name) == ('Dom', 'Unrelated')
 
 
-def test_alias_helpers_only_follow_p_link_not_s_link():
-    """The helpers use p_children only: aliases linked through s_link are ignored."""
+def test_alias_helpers_identify_instances_by_category_and_domain_name():
+    """GitHub #100 (was: the helpers used p_children only: an item with the domain:name of parent linked
+    through s_link was ignored, every p_link child of parent in another ValSet was an alias).
+    The instances are the active items of the category with the domain:name of parent in another ValSet."""
     project = make_project(make_user())
     vs1 = make_val_set(project, 'VS1')
     parent = make_spec_item(project, name='Parent')
     s_alias = make_spec_item(project, name='Parent', val_set=vs1, s_link=parent)
-    request = make_request(project.owner)
-    remove_spec_item_aliases(request, parent)
-    mark_spec_item_aliases_as_del(request, parent)
-    update_dom_name_in_val_set(parent)
-    s_alias.refresh_from_db()
-    assert s_alias.status == 'NEW'
+    p_child = make_spec_item(project, name='Child', val_set=vs1, p_link=parent)
+    other_cat = make_spec_item(project, cat='EnumType', name='Parent', val_set=vs1)
+    stale = [make_spec_item(project, name='Parent', val_set=vs1, status=status) for status in ('OBS', 'DEL')]
+    assert get_spec_item_aliases(parent) == [s_alias]
+    remove_spec_item_aliases(make_request(project.owner), parent)
+    remaining = SpecItem.objects.values_list('pk', flat=True)
+    assert sorted(remaining) == sorted(item.pk for item in [parent, p_child, other_cat] + stale)
 
 
 # ------------------------------------------------------------------ make_temp_dir
