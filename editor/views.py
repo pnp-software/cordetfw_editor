@@ -502,6 +502,11 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     if order_by is not None:
         get_parameter_sting += 'order_by=' + str(order_by) + '&'
     n_pad_fields = range(len(configs['cats'][cat][disp])-3)
+    # The rows of the expand items have a Domain and a Name column only if the display list starts
+    # with them and leaves a column for the short description; otherwise domain:name and the short
+    # description share one cell which spans the display list (issue #81)
+    expand_in_columns = (len(configs['cats'][cat][disp]) >= 4) and \
+        ([disp_item.get('attrs') for disp_item in configs['cats'][cat][disp][:2]] == [['domain'], ['name']])
 
     # Get selected release object and the list of previous releases
     sel_rel = get_release_for_project_or_404(project, application, sel_rel_id)    # Release to be displayed
@@ -666,6 +671,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         'expand_items': expand_items,
         'expand_link': expand_link, 
         'n_pad_fields': n_pad_fields, 
+        'expand_in_columns': expand_in_columns,
         'disp': disp,
         'disp_list': configs['cats'][cat][disp], 
         'history': False,
