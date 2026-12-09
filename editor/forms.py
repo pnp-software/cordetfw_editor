@@ -250,8 +250,8 @@ class SpecItemForm(forms.Form):
 
     def clean_s_data(self):
         cs_s_data = self.cleaned_data['s_data']
-        if cs_s_data == None:
-            cs_s_data = '{}'
+        if cs_s_data is None:
+            cs_s_data = {}      # s-data-string: the empty JSON object, not the string '{}'
         return cs_s_data
                     
     def clean(self):
