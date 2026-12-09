@@ -405,13 +405,17 @@ def list_trac_items_for_latex(spec_item, trac_cat, trac_link):
       L1, L2, ... Ln through p_link
     Recall: a traceability link sets up a many-to-many relationship between two categories
     of spec_items. 
+    Only L1, L2, ... Ln in the ValSet of spec_item are considered (issue #100: a split instance of a
+    traceability link has the links of its original, which must not be listed twice).
     """
     if trac_link == 's_link':
         trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                     s_link_id=spec_item.id).exclude(status='DEL').exclude(status='OBS')
+                     s_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                     exclude(status='DEL').exclude(status='OBS')
     else:
         trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                     p_link_id=spec_item.id).exclude(status='DEL').exclude(status='OBS')
+                     p_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                     exclude(status='DEL').exclude(status='OBS')
     
     s = ''
     for link in trac_links:

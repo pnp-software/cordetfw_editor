@@ -8,6 +8,9 @@ Now the links of S2 are those of S1: shown but not editable in the split and edi
 the links of S1 is propagated to S2 like a change of its domain:name. Legacy instances whose p_link
 points to S1 keep working; saving one writes the links of S1.
 """
+import csv
+import io
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 
 import pytest
@@ -16,8 +19,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from editor.configs import configs
 from editor.models import SpecItem
-from tests.factories import (default_val_set, make_application, make_project, make_spec_item, make_user,
-                             make_val_set)
+from tests.factories import (default_val_set, make_application, make_project, make_release, make_spec_item,
+                             make_user, make_val_set)
 from tests.test_import_export import DI_LABELS, csv_bytes, di_row
 
 pytestmark = pytest.mark.django_db
@@ -429,3 +432,69 @@ def test_trac_link_list_has_no_split_icon(client, owner, project, dvs):
     assert 'title="Edit Requirement Child"' in html and 'title="Copy Requirement Child"' in html
     assert 'title="Split Parent Requirement"' in html
     assert 'title="Split Requirement Child"' not in html and trac_split not in html
+
+
+# ---- trace columns and LaTeX export count only the trace links of the item's ValSet --------------
+
+@pytest.fixture
+def ver(project, vs1):
+    """Requirement Req:R1 verified by VerItem Ver:Test1 through VerLink VL:L1, which is split into VS1"""
+    app = make_application(project, 'App', cats=project.cats)
+    ver_item = make_spec_item(project, cat='VerItem', domain='Ver', name='Test1', application=app, status='CNF')
+    req = make_spec_item(project, cat='Requirement', domain='Req', name='R1', application=app, value='v',
+                         p_kind='CNS', status='CNF')
+    link = make_spec_item(project, cat='VerLink', domain='VL', name='L1', p_link=ver_item, s_link=req, status='CNF')
+    return dict(app=app, ver_item=ver_item, req=req, link=link)
+
+
+def trac_page(client, cat, project, dvs, app):
+    return client.get(lurl(cat, project, dvs, app.id), {'disp': 'disp_trac'}).content.decode()
+
+
+def latex_rows(client, cat, project, dvs, app):
+    resp = client.get('/editor/%s/%d/%d/%d/Sel_All/0/export_spec_items' % (cat, project.id, app.id, dvs.id),
+                      {'export': 'latex_format'})
+    return list(csv.DictReader(io.StringIO(resp.content.decode()), delimiter=configs['general']['csv_sep']))
+
+
+def test_split_ver_link_is_listed_once(client, owner, project, dvs, vs1, ver):
+    split(client, ver['link'], vs1)
+    assert trac_page(client, 'Requirement', project, dvs, ver['app']).count('>Ver:Test1</a>') == 1
+    assert trac_page(client, 'VerItem', project, dvs, ver['app']).count('>Req:R1</a>') == 1
+    [row] = latex_rows(client, 'Requirement', project, dvs, ver['app'])
+    assert row['VerLink'] == 'Ver:Test1 (Title of Test1)'
+    [row] = latex_rows(client, 'VerItem', project, dvs, ver['app'])
+    assert row['VerLink'] == 'Req:R1 (Title of R1)'
+
+
+def test_legacy_split_ver_link_is_not_listed(client, owner, project, dvs, vs1, ver):
+    # its p_link is the original VerLink, which used to be listed as a verification item of the requirement
+    make_spec_item(project, cat='VerLink', domain='VL', name='L1', val_set=vs1, p_link=ver['link'],
+                   s_link=ver['req'], status='CNF')
+    page = trac_page(client, 'Requirement', project, dvs, ver['app'])
+    assert page.count('>Ver:Test1</a>') == 1 and '>VL:L1</a>' not in page
+    [row] = latex_rows(client, 'Requirement', project, dvs, ver['app'])
+    assert row['VerLink'] == 'Ver:Test1 (Title of Test1)'
+
+
+def test_split_ver_link_is_listed_once_in_a_release_view(client, owner, project, dvs, vs1, ver):
+    make_spec_item(project, cat='VerLink', domain='VL', name='L1', val_set=vs1, p_link=ver['ver_item'],
+                   s_link=ver['req'], status='CNF')
+    rel = make_release(owner, project_version=1, previous=project.release,
+                       updated_at=datetime(2024, 2, 1, tzinfo=timezone.utc))
+    project.release = rel
+    project.save()
+    page = client.get('/editor/Requirement/%d/%d/%d/Sel_All/%d/list_spec_items' % (
+        project.id, ver['app'].id, dvs.id, rel.id), {'disp': 'disp_trac'}).content.decode()
+    assert page.count('>Ver:Test1</a>') == 1
+
+
+def test_split_risk_scenario_is_listed_once(client, owner, project, dvs, vs1):
+    app = make_application(project, 'App', cats=project.cats)
+    context = make_spec_item(project, cat='OpContext', domain='Ctx', name='Launch', application=app)
+    event = make_spec_item(project, cat='DisrEvt', domain='Evt', name='Shock', application=app)
+    scenario = make_spec_item(project, cat='RiskScenario', domain='Risk', name='R1', application=app,
+                              p_link=context, s_link=event, p_kind='1', s_kind='1')
+    split(client, scenario, vs1, app=app.id)
+    assert trac_page(client, 'OpContext', project, dvs, app).count('>Evt:Shock</a>') == 1
+    assert trac_page(client, 'DisrEvt', project, dvs, app).count('>Ctx:Launch</a>') == 1
