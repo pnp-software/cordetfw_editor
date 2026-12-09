@@ -205,11 +205,38 @@
                 {% endif %}
             </div>
         </div>
-        <!-- import -->
+        <!-- Modal for import -->{% if sel_rel_id == 0 %}
         <a class="nav-link bi-cloud-upload"
-           href="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}">
+           href="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}"
+           data-bs-toggle="modal" data-bs-target="#importModal">
             Import
         </a>
+        <div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="importModalLabel">
+                            Upload CSV File</h5>
+                    </div>
+                    <form method="post" enctype="multipart/form-data"
+                          action="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}">
+                        <div class="modal-body">
+                            {% csrf_token %}
+                            <label for="importFile" class="form-label">File</label>
+                            <input type="file" class="form-control" id="importFile" name="upload_file"
+                                   accept=".csv,text/csv" aria-describedby="importFileHelp" required>
+                            <div id="importFileHelp" class="form-text">
+                                The CSV file must have the same columns as the plain export of this category.
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-primary">Upload</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>{% endif %}
         <!-- display format -->
         <div class="btn-group ms-auto me-3" role="group" aria-label="view control">
             <a class="btn
