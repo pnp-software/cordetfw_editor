@@ -57,7 +57,8 @@ def test_headers_login_page_get(client):
     assert 'Expires' in response   # Date is added by the WSGI server, not present here
     assert headers(response) == sorted([
         ('Cache-Control', NO_CACHE),
-        ('Content-Length', '5671'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); form-none-literal fix (-8)
+        # CHANGED: feature-self-registration (was: 5671): label 'Username or e-mail' (+10)
+        ('Content-Length', '5681'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); form-none-literal fix (-8)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 
@@ -68,7 +69,8 @@ def test_headers_logged_in_index(client):
     assert response.status_code == 200
     assert 'Expires' not in response
     assert headers(response) == sorted([
-        ('Content-Length', '5199'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
+        # CHANGED: feature-self-registration (was: 5199): 'change password' link for every logged-in user (+230)
+        ('Content-Length', '5429'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 
@@ -77,7 +79,9 @@ def test_headers_anonymous_index(client):
     response = client.get('/editor/')
     assert response.status_code == 200
     assert headers(response) == sorted([
-        ('Content-Length', '5817'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
+        # CHANGED: feature-self-registration (was: 5817): login label 'Username or e-mail', maxlength,
+        # register/request-access switch (+78)
+        ('Content-Length', '5895'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 

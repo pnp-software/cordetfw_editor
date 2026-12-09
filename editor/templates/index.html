@@ -4,9 +4,10 @@
 
 {% block content %}
 
-{% if user.is_staff %}
+{% if user.is_authenticated %}
 <div class="container nav-scroller mb-3">
     <nav class="nav nav-underline fs-5">
+        {% if user.is_staff %}
         <a class="nav-link bi-plus-circle"
            href="{% url 'add_project' %}">
             add project
@@ -14,6 +15,11 @@
         <a class="nav-link bi-cloud-upload"
            href="{% url 'import_project' %}">
             import project
+        </a>
+        {% endif %}
+        <a class="nav-link bi-key"
+           href="{% url 'change_password' %}">
+            change password
         </a>
     </nav>
 </div>
@@ -194,9 +200,9 @@
                   action="{% url 'login' %}" method="POST">
                 {% csrf_token %}
                 <div class="form-floating mb-3">
-                    <input type="text" class="form-control"
-                           id="username" placeholder="Username" name="username" autofocus>
-                    <label for="username">Username</label>
+                    <input type="text" class="form-control" maxlength="254"
+                           id="username" placeholder="Username or e-mail" name="username" autofocus>
+                    <label for="username">Username or e-mail</label>
                 </div>
                 <div class="form-floating mb-3">
                     <input type="password" class="form-control"
@@ -210,10 +216,17 @@
                        href="{% url 'password_reset' %}">
                         lost password?
                     </a>
+                    {% if registration_open %}
+                    <a class="bi-caret-right-fill text-decoration-none"
+                       href="{% url 'register' %}">
+                        register
+                    </a>
+                    {% else %}
                     <a class="bi-caret-right-fill text-decoration-none"
                        href="mailto:pnp-software@pnp-software.com">
                         request access
                     </a>
+                    {% endif %}
                 </small>
             </form>
         </div>

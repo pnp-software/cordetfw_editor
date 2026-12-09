@@ -27,6 +27,9 @@ with open(_config_path, 'w', encoding='utf-8') as _f:
         'BASE_URL': '/editor',
         'FWPROFILE_DB': {'HOST': 'fwprofile-test-host', 'USER': 'test',
                          'PWD': 'test', 'NAME': 'fwprofile_test'},
+        # Never contacted: EMAIL_BACKEND is replaced by locmem below.
+        'EMAIL': {'HOST': 'smtp.example.invalid', 'PORT': 587, 'USE_TLS': True,
+                  'DEFAULT_FROM_EMAIL': 'Cordet FW Editor <noreply@example.com>'},
     }, _f)
 
 # Deliberately override any inherited deployment path in this test-only module.
@@ -40,3 +43,6 @@ EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
 PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+# Rate-limit counters in memory (per test process); tests that count them clear the cache first.
+CACHES = {**CACHES, 'ratelimit': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                                  'LOCATION': 'cordetfw-tests-ratelimit'}}

@@ -60,14 +60,16 @@ def test_login_failure_rerenders_form(client):
     response = post_login(client, 'alice', 'wrong-password')
     assert response.status_code == 200
     assert '_auth_user_id' not in client.session
-    assert "Your username and password didn't match. Please try again." in response.content.decode()
+    # CHANGED: feature-self-registration (was: "Your username and password didn't match."): login by e-mail too
+    assert "Your username or e-mail and password didn't match. Please try again." in response.content.decode()
     assert response.context['form'].errors
 
 
 def test_login_unknown_user_rerenders_form(client):
     response = post_login(client, 'nobody', 'whatever')
     assert response.status_code == 200
-    assert "Your username and password didn't match. Please try again." in response.content.decode()
+    # CHANGED: feature-self-registration (was: "Your username and password didn't match."): login by e-mail too
+    assert "Your username or e-mail and password didn't match. Please try again." in response.content.decode()
 
 
 def test_login_missing_password_rerenders_form(client):
@@ -172,11 +174,13 @@ def test_password_reset_full_flow(client, mailoutbox):
     assert len(mailoutbox) == 1
     message = mailoutbox[0]
     assert message.to == ['alice@example.com']
-    assert message.subject == 'Password reset on testserver'
+    # CHANGED: feature-self-registration (was: 'Password reset on testserver', body 'Someone asked for
+    # password reset for email ...'): own subject and text (templates/registration/password_reset_*)
+    assert message.subject == 'Password reset for Cordet FW Editor'
     match = re.search(r'http://testserver(/editor/reset/[^/]+/[^/]+/)\n', message.body)
     assert match, message.body
-    assert message.body.startswith(
-        'Someone asked for password reset for email alice@example.com. Follow the link below:\n')
+    assert message.body.startswith('Dear alice,\n\nsomeone asked for a password reset for your Cordet FW '
+                                   'Editor account (username: alice, e-mail: alice@example.com).\n')
 
     # The token link redirects to the set-password form
     confirm_url = match.group(1)
@@ -242,7 +246,9 @@ def test_axes_lockout_after_three_failures(client):
     content = response.content.decode()
     assert '<h1 class="display-4 fw-bold lh-1 mb-3">Account Locked</h1>' in content
     assert 'Too many failed login attempts. Please try again later.' in content
-    assert 'Your username and password didn' not in content
+    # CHANGED: feature-self-registration (was: 'Your username and password didn'): the login message changed,
+    # the old text would make this check pass vacuously
+    assert 'Your username or e-mail and password didn' not in content
 
 
 def test_axes_correct_password_refused_while_locked(client):
@@ -708,19 +714,32 @@ def test_password_reset_email_exact(client, mailoutbox):
     client.post('/editor/password_reset/', {'email': 'alice@example.com'})
     assert len(mailoutbox) == 1
     message = mailoutbox[0]
-    assert message.subject == 'Password reset on testserver'
-    assert message.from_email == 'webmaster@localhost'
+    # CHANGED: feature-self-registration (was: 'Password reset on testserver'): own subject
+    assert message.subject == 'Password reset for Cordet FW Editor'
+    # CHANGED: feature-self-registration (was: 'webmaster@localhost', Django's default): the sender comes from
+    # the config key EMAIL (DEFAULT_FROM_EMAIL), now required
+    assert message.from_email == 'Cordet FW Editor <noreply@example.com>'
     assert message.to == ['alice@example.com']
     assert message.alternatives == []
     assert message.extra_headers == {}
     mime = message.message()
     assert mime['Content-Type'] == 'text/plain; charset="utf-8"'
     assert mime['Content-Transfer-Encoding'] == '7bit'
-    body = re.sub(r'/editor/reset/([^/]+)/([^/]+)/\n$',
+    body = re.sub(r'/editor/reset/([^/]+)/([^/]+)/\n',
                   lambda m: '/editor/reset/<UID>/<TOKEN>/\n', message.body)
-    assert body == ('Someone asked for password reset for email alice@example.com. '
-                    'Follow the link below:\n'
-                    'http://testserver/editor/reset/<UID>/<TOKEN>/\n')
+    # CHANGED: feature-self-registration (was: 'Someone asked for password reset for email alice@example.com.
+    # Follow the link below:\n<link>\n'): own text with username, validity and greeting
+    assert body == ('Dear alice,\n'
+                    '\n'
+                    'someone asked for a password reset for your Cordet FW Editor account '
+                    '(username: alice, e-mail: alice@example.com).\n'
+                    'To choose a new password, open the link below within 72 hours:\n'
+                    '\n'
+                    'http://testserver/editor/reset/<UID>/<TOKEN>/\n'
+                    '\n'
+                    'If you did not ask for a new password, ignore this e-mail: your password stays unchanged.\n'
+                    '\n'
+                    'Cordet FW Editor team\n')
     uid, token = re.search(r'/editor/reset/([^/]+)/([^/]+)/', message.body).groups()
     assert re.fullmatch(r'[A-Za-z0-9_-]+', uid)
     assert re.fullmatch(r'[a-z0-9]+-[0-9a-f]{32}', token)

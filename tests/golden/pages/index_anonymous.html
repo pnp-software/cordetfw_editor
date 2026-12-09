@@ -57,9 +57,9 @@
                   action="/editor/login/" method="POST">
                 <input type="hidden" name="csrfmiddlewaretoken" value="CSRF">
                 <div class="form-floating mb-3">
-                    <input type="text" class="form-control"
-                           id="username" placeholder="Username" name="username" autofocus>
-                    <label for="username">Username</label>
+                    <input type="text" class="form-control" maxlength="254"
+                           id="username" placeholder="Username or e-mail" name="username" autofocus>
+                    <label for="username">Username or e-mail</label>
                 </div>
                 <div class="form-floating mb-3">
                     <input type="password" class="form-control"
@@ -73,10 +73,12 @@
                        href="/editor/password_reset/">
                         lost password?
                     </a>
+                    
                     <a class="bi-caret-right-fill text-decoration-none"
                        href="mailto:pnp-software@pnp-software.com">
                         request access
                     </a>
+                    
                 </small>
             </form>
         </div>

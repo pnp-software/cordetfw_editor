@@ -1,12 +1,16 @@
+from django.contrib.auth.views import LoginView
 from django.urls import include, path
-from django.contrib.auth import views
 
-from . import views
+from . import registration, views
 
 urlpatterns = [
     path('', views.index, name='index'),
     path('help/', views.help, name='help'),
     path('repair/', views.repair, name='repair'),
+    # Before django.contrib.auth.urls, which has the same paths and names: these take precedence.
+    path('login/', LoginView.as_view(authentication_form=registration.LoginForm), name='login'),
+    path('password_reset/', registration.PasswordResetView.as_view(), name='password_reset'),
+    path('register/', registration.register, name='register'),
     path('', include('django.contrib.auth.urls')),
     path('change_password', views.change_password, name='change_password'),
     

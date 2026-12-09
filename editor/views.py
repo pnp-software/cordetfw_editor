@@ -160,7 +160,7 @@ def index(request):
                                'default_val_set_id': default_val_set_id,
                                'project_configs': project_configs,
                                'user_has_access': userHasAccess})
-    context = {'list_of_projects': listOfProjects}
+    context = {'list_of_projects': listOfProjects, 'registration_open': settings.REGISTRATION_OPEN}
     return render(request, 'index.html', context=context)
  
 
