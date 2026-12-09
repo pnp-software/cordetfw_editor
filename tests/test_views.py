@@ -102,8 +102,10 @@ def test_index_logged_in_context(client, owner, project, dvs):
     assert entry['project'] == project
     assert [a.name for a in entry['applications']] == ['Alpha', 'App']
     assert entry['default_val_set_id'] == dvs.id
-    assert list(entry['project_configs'].keys()) == [
-        k for k in __import__('editor.configs', fromlist=['configs']).configs['cats'] if k in ALL_CATS.split(',')]
+    # Issue #65: the "manage item" dropdowns list the categories in alphabetical order of their names
+    # (was: the order of configs['cats'])
+    assert list(entry['project_configs'].keys()) == ['Model', 'DataItem', 'DataItemType', 'EnumType', 'EnumValue',
+                                                     'InfoItem']
     assert entry['user_has_access'] is False
     assert b'add project' in resp.content
     assert b'Proj' in resp.content
@@ -504,7 +506,8 @@ def test_list_defaults(client, owner, project, dvs, items):
     assert not ctx['find_replace_form'].is_bound
     bc = ctx['breadcrumb']
     assert bc['rest'] == []
-    assert [d['spec_item'] for d in bc['active']] == ['EnumType', 'DataItemType']  # excludes current + EnumValue ('None' level)
+    # excludes current + EnumValue ('None' level); Issue #65: sorted by name (was: the order of project.cats)
+    assert [d['spec_item'] for d in bc['active']] == ['DataItemType', 'EnumType']
     assert b'foo bar' in resp.content
 
 
@@ -834,7 +837,8 @@ def test_list_application_items(client, owner, project, dvs):
     assert resp.context['domains'] == ['Sel_All', 'I']
     bc = resp.context['breadcrumb']
     assert bc['application_name_active'] == 'App'
-    assert [d['list_as'] for d in bc['rest']] == ['Proj / Data Item', 'Proj / Enumerated Type', 'Proj / Data Item Type',
+    # Issue #65: each group sorted by name (was: the order of project.cats)
+    assert [d['list_as'] for d in bc['rest']] == ['Proj / Data Item', 'Proj / Data Item Type', 'Proj / Enumerated Type',
                                                    'Proj / Other / Info Item']
     assert bc['active'] == []
 

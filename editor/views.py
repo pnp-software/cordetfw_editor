@@ -122,8 +122,10 @@ def index(request):
         
         # Create iterable holding the names of the categories for this project
         project_cats = list(map(lambda x: x.strip(), project.cats.split(',')))
-        # Create a subset of configs['cats'] holding only the project categories
-        project_configs = {key: value for key, value in configs['cats'].items() if key in project_cats}
+        # Create a subset of configs['cats'] holding only the project categories, in alphabetical
+        # order of their names (order of the "manage item" dropdowns)
+        project_configs = dict(sorted(((key, value) for key, value in configs['cats'].items() if key in project_cats),
+                                      key=lambda cat_config: cat_config[1]['name'].lower()))
         
         listOfProjects.append({'project': project, 
                                'applications': list(applications),
@@ -526,6 +528,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         drop_down_item['val_set_id'] = default_val_set.id
         drop_down_item['domain_id'] = sel_val
         drop_down_items.append(drop_down_item)
+    drop_down_items.sort(key=lambda item: item['list_as'].lower())
     if application_id == 0:
         breadcrumb['active'] = drop_down_items
     else:
@@ -551,6 +554,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
             drop_down_item['val_set_id'] = default_val_set.id
             drop_down_item['domain_id'] = sel_val
             drop_down_items.append(drop_down_item)
+        drop_down_items.sort(key=lambda item: item['list_as'].lower())
         if application_id == application_item.id:
             breadcrumb['application_name_active'] = application_item.name
             breadcrumb['active'] = drop_down_items
