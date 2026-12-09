@@ -203,7 +203,7 @@ Branched from `upgrade/django-lts` at c602bbb (local tag `track-s-rc1`) on 2026-
     differences (CRLF restored). Spec-item CSVs: 11,045 of 11,046 rows imported (old: 10,598; 1 row still rejected
     by the identifier rule), 0 import regressions. reimport.py: parses the new summary, never echoes message text
 - [ ] **Task 7.5** Export correctness, each byte change approved (K4)
-  - `s-data-string` (GitHub #76): option 1 of the ticket, decision 2026-12-09. A missing `s_data` is stored as `{}`;
+  - `s-data-string` (GitHub #76) `170d534`: option 1 of the ticket, decision 2026-12-09. A missing `s_data` is stored as `{}`;
     stored `"{}"` strings are kept (no data migration), every read path accepts both forms.
 - [x] **Task 7.6** UI/behaviour bugs (K5): 8 ids (`fba05cb`.. as cherry-picked, ending `ccefe19`): help-double-space,
   owner-empty-names, form-none-literal, p-link-selection-lost, copy-unreachable-valset-message,
