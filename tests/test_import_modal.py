@@ -144,16 +144,14 @@ def test_list_view_import_modal_form_action_follows_val_set_and_domain(client, w
         '/editor/DataItem/1/0/2/Dom/import_spec_items'
 
 
-def test_release_view_keeps_the_import(client, world):
-    # The release view offers the import as before (hiding it there belongs to issue #38),
-    # with the same upload form as the current view
+def test_release_view_has_no_import(client, world):
+    # Issue #38: a release view is read-only, the import is hidden there
     client.force_login(world.rw)
-    release_root = page(client.get(RELEASE_LIST_URL))
-    current_root = page(client.get(DI_LIST_URL))
-    assert len(release_root.find_all(data_bs_target='#importModal')) == 1
-    release_form = release_root.one('div', id='importModal').one('form')
-    current_form = current_root.one('div', id='importModal').one('form')
-    assert release_form.attrs == current_form.attrs
+    response = client.get(RELEASE_LIST_URL)
+    root = page(response)
+    assert root.find_all(data_bs_target='#importModal') == []
+    assert root.find_all(id='importModal') == []
+    assert b'import_spec_items' not in response.content
 
 
 def test_import_through_modal_form_imports_and_redirects_to_list(client, world):
