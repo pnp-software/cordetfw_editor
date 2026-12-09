@@ -62,11 +62,11 @@
                 {% endfor %}
             </div>
         </div>
-        <!-- add new item -->
+        <!-- add new item -->{% if sel_rel_id == 0 %}
         <a class="nav-link bi-plus-circle"
            href="{% url 'add_spec_item' cat project.id application_id sel_val sel_rel_id %}">
             Add {{ config.name }}
-        </a>
+        </a>{% endif %}
         <!-- Modal for find/replace -->{% if sel_rel_id == 0 %}
         <div type="button" class="nav-link bi-binoculars" data-bs-toggle="modal" data-bs-target="#findReplaceModal">
             Find & Replace
@@ -297,10 +297,10 @@
                 <td>
                     <nobr class="float-end">
                     {% if item.val_set.name == 'Default' and config.ext_attrs|length == 0 %}
-                    <a class="bi-files me-1 text-decoration-none"
+                    {% if sel_rel_id == 0 %}<a class="bi-files me-1 text-decoration-none"
                        href="{% url 'copy_spec_item' cat project.id application_id item.id sel_val sel_rel_id %}"
                        title="Copy {{config.name}}">
-                    </a>
+                    </a>{% endif %}
                         {% if sel_rel_id == 0 %}
                         <a class="bi-share-fill me-1 text-decoration-none"
                             href="{% url 'split_spec_item' cat project.id application_id item.id sel_val sel_rel_id %}"

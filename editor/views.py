@@ -29,6 +29,7 @@ from django.http import FileResponse
 from django.utils.timezone import get_current_timezone
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
+from django.urls import reverse
 
 from editor.configs import configs
 from editor.models import Project, ProjectUser, Application, Release, ValSet, SpecItem
@@ -676,6 +677,13 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     return render(request, 'list_spec_items.html', context)    
 
 
+def refuse_on_release_view(request, cat, project_id, application_id, default_val_set_id, sel_val, sel_rel_id):
+    """ Issue #38: a release view is read-only; report it and return to the list of that release """
+    messages.error(request, 'This operation is not available on a release view')
+    return redirect(reverse('list_spec_items', args=[cat, project_id, application_id, default_val_set_id,
+                                                     sel_val, sel_rel_id]))
+
+
 @login_required         
 def add_spec_item(request, cat, project_id, application_id, sel_val, sel_rel_id):
     project = Project.objects.get(id=project_id)
@@ -684,6 +692,8 @@ def add_spec_item(request, cat, project_id, application_id, sel_val, sel_rel_id)
     p_parent_id = request.GET.get('p_parent_id')
     if not has_write_access_to_project(request, project):
         return redirect(base_url)
+    if sel_rel_id != 0:
+        return refuse_on_release_view(request, cat, project_id, application_id, default_val_set.id, sel_val, sel_rel_id)
 
     application = get_application_in_project_or_404(project, application_id)
     if application is not None:
@@ -732,6 +742,8 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
     p_parent_id = request.GET.get('p_parent_id')
     if not has_write_access_to_project(request, project):
         return redirect(base_url)
+    if sel_rel_id != 0:
+        return refuse_on_release_view(request, cat, project_id, application_id, default_val_set.id, sel_val, sel_rel_id)
     application = get_application_in_project_or_404(project, application_id)
     if application is not None:
         title = 'Edit '+configs['cats'][cat]['name']+' in Application '+application.name
@@ -790,6 +802,8 @@ def refresh_spec_item(request, cat, project_id, application_id, item_id, sel_val
     default_val_set = ValSet.objects.filter(project_id=project.id).get(name='Default')
     if not has_write_access_to_project(request, project):
         return redirect(base_url)
+    if sel_rel_id != 0:
+        return refuse_on_release_view(request, cat, project_id, application_id, default_val_set.id, sel_val, sel_rel_id)
     
     spec_item = get_spec_item_in_project_or_404(project, item_id)
     refresh_outcome = ext_model_refresh(request, spec_item)
@@ -823,6 +837,8 @@ def copy_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
     p_parent_id = request.GET.get('p_parent_id')
     if not has_write_access_to_project(request, project):
         return redirect(base_url)
+    if sel_rel_id != 0:
+        return refuse_on_release_view(request, cat, project_id, application_id, default_val_set.id, sel_val, sel_rel_id)
     spec_item = get_spec_item_in_project_or_404(project, item_id)
     spec_item.change_log = ''
     application = get_application_in_project_or_404(project, application_id)
@@ -869,6 +885,8 @@ def split_spec_item(request, cat, project_id, application_id, item_id, sel_val, 
     p_parent_id = request.GET.get('p_parent_id')
     if not has_write_access_to_project(request, project):
         return redirect(base_url)
+    if sel_rel_id != 0:
+        return refuse_on_release_view(request, cat, project_id, application_id, default_val_set.id, sel_val, sel_rel_id)
     spec_item = get_spec_item_in_project_or_404(project, item_id)
     application = get_application_in_project_or_404(project, application_id)
     check_parents_in_project_or_404(project, s_parent_id, p_parent_id)
@@ -918,6 +936,8 @@ def del_spec_item(request, cat, project_id, application_id, item_id, sel_val, se
     p_parent_id = request.GET.get('p_parent_id')
     if not has_write_access_to_project(request, project):
         return redirect(base_url)
+    if sel_rel_id != 0:
+        return refuse_on_release_view(request, cat, project_id, application_id, default_val_set.id, sel_val, sel_rel_id)
     spec_item = get_spec_item_in_project_or_404(project, item_id)
     application = get_application_in_project_or_404(project, application_id)
     check_parents_in_project_or_404(project, s_parent_id, p_parent_id)
