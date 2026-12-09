@@ -57,7 +57,7 @@ def test_headers_login_page_get(client):
     assert 'Expires' in response   # Date is added by the WSGI server, not present here
     assert headers(response) == sorted([
         ('Cache-Control', NO_CACHE),
-        ('Content-Length', '5671'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); form-none-literal fix (-8)
+        ('Content-Length', '5824'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); form-none-literal fix (-8); issue #67: favicon links (+153)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 
@@ -68,7 +68,7 @@ def test_headers_logged_in_index(client):
     assert response.status_code == 200
     assert 'Expires' not in response
     assert headers(response) == sorted([
-        ('Content-Length', '5199'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
+        ('Content-Length', '5352'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); issue #67: favicon links (+153)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 
@@ -77,7 +77,7 @@ def test_headers_anonymous_index(client):
     response = client.get('/editor/')
     assert response.status_code == 200
     assert headers(response) == sorted([
-        ('Content-Length', '5817'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
+        ('Content-Length', '5970'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); issue #67: favicon links (+153)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 
@@ -156,7 +156,7 @@ def test_headers_axes_lockout_429(client):
     response = client.post('/editor/login/', {'username': 'alice', 'password': 'bad'})
     assert response.status_code == 429
     assert headers(response) == sorted([
-        ('Content-Length', '4168'),   # upstream #86: delete-confirm modal + script in base_generic (+1633)
+        ('Content-Length', '4321'),   # upstream #86: delete-confirm modal + script in base_generic (+1633); issue #67: favicon links (+153)
         ('Content-Type', 'text/html; charset=utf-8'),
     ] + COMMON)
 
