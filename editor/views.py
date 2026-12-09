@@ -534,6 +534,16 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     breadcrumb['rest'] = []
     drop_down_items = []
     project_cats = list(map(str.strip, project.cats.split(',')))
+    # links to the full lists of the child categories (configs.json `expand`); some, e.g. Enumerated Value, are not
+    # in the index menus
+    child_lists = []
+    for link in ('s_link', 'p_link'):
+        child_cat = configs['cats'][cat]['expand'].get(link, 'None')
+        if child_cat == 'None' or child_cat not in project_cats or child_cat in [c['cat'] for c in child_lists]:
+            continue
+        child_application_id = application_id if configs['cats'][child_cat]['level'] == 'application' else 0
+        child_lists.append({'cat': child_cat, 'name': configs['cats'][child_cat]['name'],
+                            'application_id': child_application_id})
     for cat_item in project_cats:
         if (cat_item == cat and application_id == 0) or configs['cats'][cat_item]['access_from_index']['level'] != 'Project':
             continue
@@ -699,6 +709,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         'sel_rel': sel_rel,
         'sel_rel_id': sel_rel_id,
         'releases': releases,
+        'child_lists': child_lists,
         'get_parameter_sting': get_parameter_sting
     }
     return render(request, 'list_spec_items.html', context)    

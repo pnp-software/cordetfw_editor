@@ -32,13 +32,13 @@
         <div class="nav-item dropdown">
             <div class="nav-link dropdown-toggle"
                  data-bs-toggle="dropdown" role="button">
-                Domain: {{ sel_val }}
+                Domain: {% if sel_val == 'Sel_All' %}All{% else %}{{ sel_val }}{% endif %}
             </div>
             <div class="dropdown-menu">
                 {% for domain in domains %}
                 <a class="dropdown-item"
                    href="{% url 'list_spec_items' cat project.id application_id val_set.id domain sel_rel_id %}?disp={{disp}}">
-                    {{ domain }}
+                    {% if domain == 'Sel_All' %}All{% else %}{{ domain }}{% endif %}
                 </a>
                 {% endfor %}
             </div>
@@ -61,7 +61,10 @@
                 </a>
                 {% endfor %}
             </div>
-        </div>
+        </div>{% for child in child_lists %}
+        <a class="nav-link bi-diagram-3" href="{% url 'list_spec_items' child.cat project.id child.application_id val_set.id 'Sel_All' sel_rel_id %}?disp=disp_def">
+            All {{ child.name }}s
+        </a>{% endfor %}
         <!-- add new item -->{% if sel_rel_id == 0 %}
         <a class="nav-link bi-plus-circle"
            href="{% url 'add_spec_item' cat project.id application_id sel_val sel_rel_id %}">
