@@ -12,7 +12,7 @@ from itertools import chain
 from zipfile import ZipFile
 from django.shortcuts import render
 from django.contrib import messages
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.forms import formset_factory                                 
 from django.views import generic
 from django.contrib.auth.models import User
@@ -28,7 +28,7 @@ from django.core.paginator import Paginator
 from django.http import FileResponse
 from django.utils.timezone import get_current_timezone
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, ProtectedError, Q, Subquery
 from django.urls import reverse
 
 from editor.configs import configs
@@ -128,6 +128,9 @@ def index(request):
                                        Q(project_users__user_id=request.user.id)).distinct()
         else:
             projects = projects.none()
+    # GitHub #106: number of current items of each project, shown in the confirmation of the deletion (staff only)
+    item_counts = dict(SpecItem.objects.exclude(status__in=('DEL', 'OBS')).values('project_id')
+                       .annotate(n=Count('id')).values_list('project_id', 'n')) if request.user.is_staff else {}
     listOfProjects = []
     for project in projects:
         userHasAccess = request.user.is_authenticated and ProjectUser.objects.filter(
@@ -147,7 +150,8 @@ def index(request):
                                'applications': list(applications),
                                'default_val_set_id': default_val_set_id,
                                'project_configs': project_configs,
-                               'user_has_access': userHasAccess})
+                               'user_has_access': userHasAccess,
+                               'item_count': item_counts.get(project.id, 0)})
     context = {'list_of_projects': listOfProjects}
     return render(request, 'index.html', context=context)
  
@@ -338,30 +342,34 @@ def edit_project(request, project_id):
 def del_project(request, project_id):
     if not can_create_project(request):
         return redirect(base_url)
-    project = Project.objects.get(id=project_id)
-    
-    project_release = project.release
-    
-    spec_items = SpecItem.objects.filter(project_id=project_id)
-    for spec_item in spec_items:    # Remove all cross-references between spec_items
-        spec_item.p_link = None
-        spec_item.s_link = None
-        spec_item.previous = None
-        spec_item.save()
-    SpecItem.objects.filter(project_id=project_id).delete()
-    
-    ValSet.objects.filter(project_id=project_id).delete()
-    applications = Application.objects.filter(project_id=project_id)
-    for application in applications:
-        application_release = application.release
-        application.delete()
-        del_release(request, application_release, 1)
-        
-    ProjectUser.objects.filter(project_id=project_id).delete()
-    Project.objects.filter(id=project_id).delete()
-    del_release(request, project_release, 1)
+    project = get_object_or_404(Project, id=project_id)
+    project_name = project.name
 
-    return redirect(base_url)    
+    # GitHub #106: all or nothing. Items of another project that point to items of this project make the
+    # deletion fail (PROTECT); the transaction then restores everything, including the links removed below.
+    try:
+        with transaction.atomic():
+            project_release = project.release
+            # Remove all cross-references between the spec_items of the project
+            SpecItem.objects.filter(project_id=project.id).update(p_link=None, s_link=None, previous=None)
+            SpecItem.objects.filter(project_id=project.id).delete()
+
+            ValSet.objects.filter(project_id=project.id).delete()
+            for application in Application.objects.filter(project_id=project.id):
+                application_release = application.release
+                application.delete()
+                del_release(application_release)
+
+            ProjectUser.objects.filter(project_id=project.id).delete()
+            Project.objects.filter(id=project.id).delete()
+            del_release(project_release)
+    except ProtectedError:
+        messages.error(request, 'Project '+project_name+' cannot be deleted: items of other projects refer to its '
+                                'items. Nothing was deleted.')
+        return redirect(base_url)
+
+    messages.success(request, 'Project '+project_name+' deleted')
+    return redirect(base_url)
 
 
 @login_required

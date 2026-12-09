@@ -254,10 +254,9 @@ def test_del_release_deletes_whole_chain():
     r0 = make_release(user)
     r1 = make_release(user, project_version=1, previous=r0)
     r2 = make_release(user, project_version=2, previous=r1)
-    request = make_request(user)
-    assert del_release(request, r2, 1) is True
+    # GitHub #106: del_release(release) follows the chain iteratively, no request/depth arguments
+    del_release(r2)
     assert Release.objects.count() == 0
-    assert list(get_messages(request)) == []
 
 
 def test_del_release_only_deletes_older_part_of_chain():
@@ -265,34 +264,25 @@ def test_del_release_only_deletes_older_part_of_chain():
     r0 = make_release(user)
     r1 = make_release(user, project_version=1, previous=r0)
     r2 = make_release(user, project_version=2, previous=r1)
-    del_release(make_request(user), r1, 1)
+    del_release(r1)
     assert list(Release.objects.values_list('pk', flat=True)) == [r2.pk]
     r2.refresh_from_db()
     assert r2.previous is None   # SET_DEFAULT
 
 
-def test_del_release_depth_limit(monkeypatch):
-    monkeypatch.setitem(configs['general'], 'max_depth', 1)
+def test_del_release_has_no_depth_limit():
+    # GitHub #106 (was: the recursion stopped at configs max_depth with an error message, older releases remained)
     user = make_user()
-    r0 = make_release(user)
-    r1 = make_release(user, project_version=1, previous=r0)
-    r2 = make_release(user, project_version=2, previous=r1)
-    r3 = make_release(user, project_version=3, previous=r2)
-    request = make_request(user)
-    # n=1 deletes r3, recursion n=2 > max_depth(1) -> error message, r2/r1/r0 remain
-    assert del_release(request, r3, 1) is True
-    assert sorted(Release.objects.values_list('pk', flat=True)) == [r0.pk, r1.pk, r2.pk]
-    assert [m.message for m in get_messages(request)] == [
-        'Attempt to delete a release has reached the limit on the depth of recursion: 2']
-    # direct call above the limit returns False and deletes nothing
-    request = make_request(user)
-    assert del_release(request, r2, 2) is False
-    assert Release.objects.count() == 3
+    release = make_release(user)
+    for n in range(configs['general']['max_depth'] + 3):
+        release = make_release(user, project_version=n + 1, previous=release)
+    del_release(release)
+    assert Release.objects.count() == 0
 
 
 def test_del_release_referenced_by_project_is_protected(sc):
     with pytest.raises(ProtectedError):
-        del_release(make_request(sc.owner), sc.project.release, 1)
+        del_release(sc.project.release)
 
 
 # ------------------------------------------------------------------ views

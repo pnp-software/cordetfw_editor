@@ -439,7 +439,8 @@ def test_project_delete_button_sits_directly_in_the_button_group(client):
     form = form[:form.index('</form>')]
     assert f'action="/editor/{s.pid}/del_project"' in form
     assert 'method="post"' in form and 'csrfmiddlewaretoken' in form
-    assert 'data-confirm-message="Are you sure you want to delete this project?"' in form
+    # GitHub #106: the confirmation names the project and the number of its items
+    assert 'data-confirm-message="Delete project ' in form and 'This cannot be undone.' in form
 
 
 def test_no_get_request_changes_the_database(client):
