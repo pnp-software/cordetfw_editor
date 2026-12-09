@@ -1,10 +1,6 @@
 """
-GitHub #71: the project list of the index page.
-
-The accordion panel and the "manage item" menus took their HTML ids from the project and application names. A name
-with a space or a dot (e.g. "My Project") produced a selector that matched nothing, so the project could not be
-expanded, and two projects or applications with the same name shared one id. The ids now use the database ids.
-The page also ran several queries per project; their number no longer grows with the number of projects.
+The project list of the index page: the HTML ids of the accordion and of the "manage item" menus, and the number
+of queries. The ids use the database ids, because a name may contain a space or a dot and need not be unique.
 """
 import re
 from collections import Counter

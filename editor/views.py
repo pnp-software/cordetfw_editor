@@ -128,7 +128,6 @@ def index(request):
                                        Q(project_users__user_id=request.user.id)).distinct()
         else:
             projects = projects.none()
-    # GitHub #71: a fixed number of queries, whatever the number of projects
     projects = projects.select_related('owner', 'release').prefetch_related(
         Prefetch('applications', queryset=Application.objects.select_related('release').order_by('name')),
         Prefetch('val_sets', queryset=ValSet.objects.filter(name='Default'), to_attr='default_val_sets'))

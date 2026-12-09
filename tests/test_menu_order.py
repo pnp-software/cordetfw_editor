@@ -34,7 +34,6 @@ def test_index_project_menu_sorted_by_name(client, owner):
     project = make_project(owner, 'Proj', cats='DataItemType,EnumType,EnumValue,DataItem')
     html = client.get('/editor/').content.decode()
     # EnumValue is not accessible from the index page
-    # GitHub #71: the menu id is built from the project id, no longer from its name
     assert dropdown_names(html, 'dropdownMenuProject%d' % project.id) == ['Data Item', 'Data Item Type',
                                                                           'Enumerated Type']
 
@@ -43,7 +42,6 @@ def test_index_application_menu_sorted_by_name(client, owner):
     project = make_project(owner, 'Proj', cats='AdaptPoint,Requirement,InfoItem')
     application = make_application(project, 'App', cats='Requirement,InfoItem,AdaptPoint')
     html = client.get('/editor/').content.decode()
-    # GitHub #71: the menu id is built from the application id, no longer from its name
     assert dropdown_names(html, 'dropdownMenuApplication%d' % application.id) == ['Adaptation Point', 'Info Item',
                                                                                   'Requirement']
 
