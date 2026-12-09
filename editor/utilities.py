@@ -490,17 +490,20 @@ def mark_spec_item_aliases_as_del(request, spec_item):
                 child.save()
 
           
+def get_spec_item_aliases(spec_item):
+    """ Return the spec_items attached to argument spec_item but in other ValSets (its split instances) """
+    return [child for child in spec_item.p_children.select_related('val_set') if child.val_set.name != 'Default']
+
+
 def update_dom_name_in_val_set(spec_item):
     """ 
     Propagate a change in domain:name in spec_item to spec_items in other ValSets.
     This function assumes that spec_item is in the Default ValSet
     """
-    if spec_item.p_children != None:    
-        for child in spec_item.p_children.all():
-            if child.val_set.name != 'Default':
-                child.name = spec_item.name
-                child.domain = spec_item.domain
-                child.save()
+    for child in get_spec_item_aliases(spec_item):
+        child.name = spec_item.name
+        child.domain = spec_item.domain
+        child.save()
     
 
 # Plain SpecItem columns that stay sortable by URL although the list templates do not offer them
