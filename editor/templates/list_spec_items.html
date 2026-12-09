@@ -384,7 +384,7 @@
             {% if item.id == expand_id %} <!-- Display expansion items for the current item  -->
             {% for expand_item in expand_items %}
             <tr class="table-secondary">
-                <td>{{expand_item.domain}}</td>
+                {% if expand_in_columns %}<td>{{expand_item.domain}}</td>
                 <td>
                     <a href="{% url 'list_spec_items' expand_item.cat project.id application_id val_set.id expand_item.domain sel_rel_id %}#{{expand_item.domain}}:{{expand_item.name}}"
                        title="{{expand_item|filter_expand_tip|linebreaksbr}}">
@@ -393,7 +393,15 @@
                 </td>
                 <td colspan="{{n_pad_fields|length}}">{{expand_item|get_short_desc}}</td>
                 <td></td>
-                <!-- The edit/copy/delete/split buttons  -->
+                {% else %}<!-- The display list has no Domain and Name columns: one cell spans it  -->
+                <td colspan="{{disp_list|length}}">
+                    <a href="{% url 'list_spec_items' expand_item.cat project.id application_id val_set.id expand_item.domain sel_rel_id %}#{{expand_item.domain}}:{{expand_item.name}}"
+                       title="{{expand_item|filter_expand_tip|linebreaksbr}}">
+                        {{expand_item.domain}}:{{expand_item.name}}
+                    </a>
+                    {{expand_item|get_short_desc}}
+                </td>
+                {% endif %}<!-- The edit/copy/delete/split buttons  -->
                 <td>
                     <nobr class="float-end">
                     {% if expand_link == 'p_link' and sel_rel_id == 0 %}
