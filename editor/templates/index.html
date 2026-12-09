@@ -119,7 +119,7 @@
                     {% if user.is_staff %}
                     <form id="del-project-{{item.project.id}}" class="d-none" method="post"
                         action="{% url 'del_project' item.project.id %}"
-                        data-confirm-message="Are you sure you want to delete this project?">
+                        data-confirm-message="Delete project {{item.project.name}} with {{item.item_count}} specification item{{item.item_count|pluralize}}, its applications, ValSets, releases and members? This cannot be undone. Export the project first if you need a copy.">
                         {% csrf_token %}
                     </form>
                     {% endif %}

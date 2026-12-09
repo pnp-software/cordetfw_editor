@@ -374,21 +374,17 @@ def get_default_val_set_id(request, project):
         return 0
     
 
-def del_release(request, release, n):
-    """ 
-        Recursively delete a release and its previous releases. If the depth of recursion 
-        exceeds max_depth, an error is declared and False is returned.
+def del_release(release):
     """
-    if n > configs['general']['max_depth']:
-        messages.error(request, 'Attempt to delete a release has reached the limit '+\
-                                    'on the depth of recursion: '+str(n))
-        return False
-        
-    previous_release = release.previous
-    release.delete()        
-    if previous_release != None:
-        del_release(request, previous_release, n+1)
-    return True                                 
+        Delete a release and all its previous releases, the newest first. The chain is followed iteratively,
+        without a depth limit; a release that appears twice ends the chain.
+    """
+    seen = set()
+    while release is not None and release.id not in seen:
+        seen.add(release.id)
+        previous_release = release.previous
+        release.delete()
+        release = previous_release
 
 
 def list_trac_items_for_latex(spec_item, trac_cat, trac_link):
