@@ -1,12 +1,11 @@
 """
-GitHub #100: a split instance keeps the links (p_link, s_link) of its original.
+A split instance keeps the links (p_link, s_link) of its original.
 
 A split instance S2 of an item S1 in the Default ValSet has the category, domain and name of S1 and
-another ValSet; this identity, not p_link, relates S2 to S1. Split used to store S1 in the p_link of S2,
-which overwrote a real attribute in the categories which have one (e.g. the Type of a Data Item).
-Now the links of S2 are those of S1: shown but not editable in the split and edit forms, and a change of
-the links of S1 is propagated to S2 like a change of its domain:name. Legacy instances whose p_link
-points to S1 keep working; saving one writes the links of S1.
+another ValSet; this identity, not p_link, relates S2 to S1. The links of S2 are those of S1: shown but
+not editable in the split and edit forms, and a change of the links of S1 is propagated to S2 like a
+change of its domain:name. Legacy instances, created with S1 in their p_link, keep working; saving one
+writes the links of S1.
 """
 import csv
 import io
@@ -176,7 +175,7 @@ def test_split_form_shows_the_type_of_the_original(client, owner, orig, int32, u
 
 def test_split_stores_the_type_of_the_original(client, owner, orig, int32, vs1):
     inst = split(client, orig, vs1, value='20')
-    assert inst.p_link == int32                     # was: the original DataItem
+    assert inst.p_link == int32
     assert (inst.domain, inst.name, inst.value, inst.p_kind, inst.status) == ('Ctrl', 'MaxSpeed', '20', 'PAR', 'NEW')
     assert fresh(orig).p_link == int32
 
@@ -356,7 +355,7 @@ def test_legacy_instance_can_be_deleted(client, owner, orig, legacy):
 
 
 def test_instance_with_another_type_gets_the_type_of_the_original(client, owner, project, orig, int32, uint8, vs1):
-    # e.g. a Type chosen for an instance to repair it before GitHub #100
+    # e.g. a Type chosen by hand for a legacy instance
     inst = make_spec_item(project, cat='DataItem', domain='Ctrl', name='MaxSpeed', val_set=vs1, p_link=uint8,
                           p_kind='PAR', value='20')
     resp = client.get(url('edit_spec_item', inst))
@@ -468,7 +467,7 @@ def test_split_ver_link_is_listed_once(client, owner, project, dvs, vs1, ver):
 
 
 def test_legacy_split_ver_link_is_not_listed(client, owner, project, dvs, vs1, ver):
-    # its p_link is the original VerLink, which used to be listed as a verification item of the requirement
+    # a legacy instance: its p_link is the original VerLink, which is not a verification item of the requirement
     make_spec_item(project, cat='VerLink', domain='VL', name='L1', val_set=vs1, p_link=ver['link'],
                    s_link=ver['req'], status='CNF')
     page = trac_page(client, 'Requirement', project, dvs, ver['app'])

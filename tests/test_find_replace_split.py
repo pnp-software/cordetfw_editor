@@ -1,7 +1,7 @@
 """
 Issue #94 (second part): Find & Replace on domain or name keeps the split rules of help.html.
 A split instance in a non-Default ValSet has the category and domain:name of its original in the Default
-ValSet (GitHub #100: this identity relates it to the original, which it no longer stores in p_link). Its
+ValSet; this identity relates it to the original. Its
 domain and name cannot be changed, and a change of the original is propagated to it (as edit_spec_item does
 with update_spec_item_aliases).
 """
@@ -61,7 +61,7 @@ def orig(project):
 @pytest.fixture
 def inst(project, vs1, orig):
     # created as split_spec_item does: same cat/domain/name, other ValSet, the links of the original
-    # (GitHub #100: was p_link=orig; a Data Item Type has no links)
+    # (a Data Item Type has no links)
     return make_spec_item(project, cat=CAT, domain='Dom', name='Int32', val_set=vs1)
 
 
@@ -81,7 +81,6 @@ def test_name_replace_in_default_propagates_to_split_instance(client, owner, pro
     assert dom_name(orig) == ('Dom', 'Int16')
     assert dom_name(inst) == ('Dom', 'Int16')
     stored = fresh(inst)
-    # GitHub #100: the instance has the links of the original (was: p_link_id == orig.id)
     assert (stored.val_set_id, stored.p_link_id, stored.status) == (vs1.id, None, 'NEW')
     assert stored.updated_at == FIXED_TIME          # as edit_spec_item: only domain and name change
 
@@ -96,7 +95,7 @@ def test_domain_replace_in_default_propagates_to_split_instance(client, owner, p
 
 def test_replace_propagates_to_split_instances_in_every_val_set(client, owner, project, dvs, vs1, orig, inst):
     vs2 = make_val_set(project, 'VS2')
-    # GitHub #100: inst2 is a legacy instance with p_link to the original (was: also other_inst p_link=other)
+    # inst2 is a legacy instance with p_link to the original
     inst2 = make_spec_item(project, cat=CAT, domain='Dom', name='Int32', val_set=vs2, p_link=orig)
     other = make_spec_item(project, cat=CAT, domain='Dom', name='UInt32')
     other_inst = make_spec_item(project, cat=CAT, domain='Dom', name='UInt32', val_set=vs1)
@@ -188,7 +187,7 @@ def test_obs_or_del_item_in_other_val_set_does_not_block(client, owner, project,
 def test_collision_check_applies_all_propagated_renames(client, owner, project, dvs, vs1, orig, inst):
     # Int1 -> Int12 and Int12 -> Int122 in one operation: Int12 is freed in VS1 as in the Default ValSet
     int1 = make_spec_item(project, cat=CAT, domain='Dom', name='Int1')
-    # GitHub #100: the instances are found through their domain:name (was: p_link=int1 and p_link=int12)
+    # the instances are found through their domain:name
     int1_inst = make_spec_item(project, cat=CAT, domain='Dom', name='Int1', val_set=vs1)
     int12 = make_spec_item(project, cat=CAT, domain='Dom', name='Int12')
     int12_inst = make_spec_item(project, cat=CAT, domain='Dom', name='Int12', val_set=vs1)

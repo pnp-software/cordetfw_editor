@@ -224,7 +224,7 @@ class SpecItemForm(forms.Form):
             self.fields['val_set'].queryset = ValSet.objects.filter(id=val_set_id)
 
         # In split mode, the ValSet can be edited but domain and name must remain unchanged.
-        # Issue #100: the links (s_link, p_link) are those of the original: visible but not editable.
+        # the links (s_link, p_link) are those of the original: visible but not editable.
         if (self.mode == 'split'):
             self.fields['val_set'].queryset = ValSet.objects.filter(project_id=project.id).order_by('name')
             self.fields['domain'].disabled = True
@@ -233,7 +233,7 @@ class SpecItemForm(forms.Form):
             self.fields['s_link'].disabled = True
             self.add_initial_links_to_choices()
 
-        # Issue #100: an item in another ValSet than Default is a split instance; its domain, name and
+        # an item in another ValSet than Default is a split instance; its domain, name and
         # links are those of its original in the Default ValSet and cannot be edited
         if (self.mode == 'edit') and (self.initial['val_set'] != default_val_set.id):
             for field in ('domain', 'name', 'p_link', 's_link'):

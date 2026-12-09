@@ -405,7 +405,7 @@ def list_trac_items_for_latex(spec_item, trac_cat, trac_link):
       L1, L2, ... Ln through p_link
     Recall: a traceability link sets up a many-to-many relationship between two categories
     of spec_items. 
-    Only L1, L2, ... Ln in the ValSet of spec_item are considered (issue #100: a split instance of a
+    Only L1, L2, ... Ln in the ValSet of spec_item are considered (a split instance of a
     traceability link has the links of its original, which must not be listed twice).
     """
     if trac_link == 's_link':
@@ -494,7 +494,7 @@ def get_spec_item_aliases(spec_item):
     """
     Return the split instances of spec_item, which is in the Default ValSet: the active (not DEL or OBS)
     spec_items of its project and category which have its domain:name and belong to another ValSet.
-    Issue #100: an instance is identified by its category and domain:name, not through p_link, which
+    An instance is identified by its category and domain:name, not through p_link, which
     holds a link of the category (e.g. the Type of a Data Item) as in the original.
     """
     return list(SpecItem.objects.filter(project_id=spec_item.project_id, cat=spec_item.cat,
@@ -527,7 +527,7 @@ def update_spec_item_aliases(spec_item, aliases, attrs):
 
 def use_links_of_original(spec_item, initial):
     """
-    Issue #100: the links (p_link, s_link) of a split instance are those of its original in the Default
+    The links (p_link, s_link) of a split instance are those of its original in the Default
     ValSet. Set them in initial, the form values of spec_item (an item in another ValSet), and return a
     warning for every link of the category which was different. A legacy instance has its original in
     p_link (split used to store it there).

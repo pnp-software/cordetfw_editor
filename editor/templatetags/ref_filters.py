@@ -82,7 +82,7 @@ def disp_trac(context, spec_item, trac_cat, trac_link, sel_rel):
       and which point to S through their s_link
     - It returns a string holding a list of the spec_items which are pointed at by
       L1, L2, ... Ln through their p_link
-    Only L1, L2, ... Ln in the ValSet of spec_item are considered (issue #100: a split instance of a
+    Only L1, L2, ... Ln in the ValSet of spec_item are considered (a split instance of a
     traceability link has the links of its original, which must not be listed twice).
     """
     

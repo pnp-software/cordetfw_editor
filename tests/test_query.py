@@ -515,8 +515,8 @@ def aliases():
     vs1 = make_val_set(project, 'VS1')
     vs2 = make_val_set(project, 'VS2')
     parent = make_spec_item(project, domain='Dom', name='Parent')
-    # GitHub #100: a split instance has the category and domain:name of the original (was: alias1 also had
-    # p_link=parent, which split stored); alias2 is a legacy instance whose p_link points to the original
+    # a split instance has the category and domain:name of the original; alias2 is a legacy instance whose
+    # p_link points to the original
     alias1 = make_spec_item(project, domain='Dom', name='Parent', val_set=vs1)
     alias2 = make_spec_item(project, domain='Dom', name='Parent', val_set=vs2, p_link=parent)
     in_default = make_spec_item(project, domain='Dom', name='ChildInDefault', p_link=parent)
@@ -569,8 +569,7 @@ def test_mark_spec_item_aliases_as_del(aliases):
 
 
 def test_update_spec_item_aliases(aliases):
-    # GitHub #100 (was: update_dom_name_in_val_set(parent) after the change): the instances have the
-    # domain:name before the change, so they are determined first
+    # the instances have the domain:name before the change, so they are determined first
     parent = aliases['parent']
     instances = get_spec_item_aliases(parent)
     assert instances == [aliases['alias1'], aliases['alias2']]
@@ -588,9 +587,7 @@ def test_update_spec_item_aliases(aliases):
 
 
 def test_alias_helpers_identify_instances_by_category_and_domain_name():
-    """GitHub #100 (was: the helpers used p_children only: an item with the domain:name of parent linked
-    through s_link was ignored, every p_link child of parent in another ValSet was an alias).
-    The instances are the active items of the category with the domain:name of parent in another ValSet."""
+    """The instances are the active items of the category with the domain:name of parent in another ValSet."""
     project = make_project(make_user())
     vs1 = make_val_set(project, 'VS1')
     parent = make_spec_item(project, name='Parent')

@@ -647,7 +647,7 @@ def test_split_mode_fields(world, item):
     form = build(world, 'split', item=item)
     assert fi(form, 'domain') == ('TextInput', True, 'Domain', True)
     assert fi(form, 'name') == ('TextInput', True, 'Name', True)
-    # GitHub #100: the Type of the original is shown, not editable (was: ('HiddenInput', True, 'Type', True))
+    # the Type of the original is shown, not editable
     assert fi(form, 'p_link') == ('Select', True, 'Type', True)
     assert fi(form, 's_link') == ('HiddenInput', False, None, True)
     assert form.fields['val_set'].disabled is False

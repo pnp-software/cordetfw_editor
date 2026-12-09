@@ -619,7 +619,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
                             locked_items, project_id, val_set_id, field_to_search,
                             find_string, replace_string, removed_refs
                         )
-                        # The split instances have the domain:name before the change (issue #100): get them
+                        # The split instances have the domain:name before the change: get them
                         # first, as an item may take the old domain:name of another one (Int1->Int12, Int12->Int122)
                         aliases = {item.id: get_spec_item_aliases(item) for item, new_value in updates} \
                                   if field_to_search in ('domain', 'name') else {}
@@ -788,7 +788,7 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
         messages.error(request, 'Only SpecItems in state CNF, MOD or NEW can be edited ')
         return redirect(base_url)
     
-    # Issue #100: the links of a split instance are those of its original (link_warnings: they were different)
+    # the links of a split instance are those of its original (link_warnings: they were different)
     initial_spec_item_values = spec_item_to_edit(spec_item)
     link_warnings = []
     if spec_item.val_set.name != 'Default':
@@ -798,7 +798,7 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
         form = SpecItemForm('edit', request, cat, project, application, configs['cats'][cat], s_parent_id, p_parent_id, \
                             request.POST, initial=initial_spec_item_values, item_id=spec_item.id)
         if form.is_valid():
-            # The split instances have the domain:name before the change (issue #100)
+            # The split instances have the domain:name before the change
             aliases = get_spec_item_aliases(spec_item) if spec_item.val_set.name == 'Default' else []
             if spec_item.status == 'CNF':
                 spec_item = make_obs_spec_item_copy(request, spec_item)
@@ -807,7 +807,7 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             spec_item.updated_at = datetime.now(tz=get_current_timezone())
             spec_item.owner = get_user(request)
             spec_item.save()
-            # A change of domain:name or (issue #100) of a link is propagated to the split instances
+            # A change of domain:name or of a link is propagated to the split instances
             alias_attrs = [link for link in ('p_link', 's_link') if link in form.changed_data]
             if ('name' in form.changed_data) or ('domain' in form.changed_data):
                 alias_attrs += ['domain', 'name']
@@ -956,8 +956,7 @@ def split_spec_item(request, cat, project_id, application_id, item_id, sel_val, 
             new_spec_item.owner = get_user(request)
             new_spec_item.project = project
             new_spec_item.application = application
-            # Issue #100: the instance is related to spec_item through its domain:name; its links are those of
-            # spec_item (p_link used to be set to spec_item, which overwrote e.g. the Type of a Data Item)
+            # the instance is related to spec_item through its domain:name; its links are those of spec_item
             new_spec_item.p_link = spec_item.p_link
             new_spec_item.s_link = spec_item.s_link
             new_spec_item.status = 'NEW'
