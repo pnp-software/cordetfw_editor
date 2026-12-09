@@ -89,7 +89,7 @@ Status: OPEN, FIXED in <commit>, WONTFIX. Checked by `scripts/known_issue_check.
 | refresh-timestamp-overwritten | — | views.md | tests/test_views.py | K | WONTFIX | Fix reverted after the Task 7.6 review: `updated_at` is the editor's change time and the release views filter CNF items by it; keeping the older FW Profile timestamp made old release views list an item twice. Behaviour stays as before |
 | release-id-unscoped | — | security-audit.md | tests/test_security_audit.py | S | FIXED (Task 6.4) |  |
 | release-version-default-str | — | models-access-releases-query.md | tests/test_models.py | K | FIXED (Task 7.7) |  |
-| s-data-string | — | forms-convert-utilities.md | tests/test_forms.py | K | OPEN | Changes stored data/export of new items; awaiting operator approval: docs/fixes/tickets/s-data-string.md |
+| s-data-string | — | forms-convert-utilities.md | tests/test_forms.py, tests/test_s_data_empty_object.py | K | FIXED (Task 7.5) | Decision 2026-12-09 (GitHub #76): option 1 of docs/fixes/tickets/s-data-string.md, no data migration; stored `"{}"` strings are kept and every read path accepts both forms |
 | session-and-reset-hardening | — | security-audit.md | tests/test_security_audit.py | K | FIXED (Task 7.8) | Operator 2026-10-24: optional config key SESSION_COOKIE_AGE (seconds, default unchanged = two weeks); HSTS + port 80 redirect by Apache; CSP not set (low) |
 | temp-dir-not-cleaned | — | import-export-auth.md | tests/test_import_export.py | K | FIXED (Task 7.2c) |  |
 | temp-files-world-readable | — | security-audit.md | tests/test_security_audit.py | K | FIXED (Task 7.2c) |  |

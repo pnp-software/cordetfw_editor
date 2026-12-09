@@ -647,7 +647,8 @@ def test_split_mode_fields(world, item):
     form = build(world, 'split', item=item)
     assert fi(form, 'domain') == ('TextInput', True, 'Domain', True)
     assert fi(form, 'name') == ('TextInput', True, 'Name', True)
-    assert fi(form, 'p_link') == ('HiddenInput', True, 'Type', True)
+    # the Type of the original is shown, not editable
+    assert fi(form, 'p_link') == ('Select', True, 'Type', True)
     assert fi(form, 's_link') == ('HiddenInput', False, None, True)
     assert form.fields['val_set'].disabled is False
     assert list(form.fields['val_set'].queryset) == [vs1, world['vs']]      # ordered by name
@@ -716,12 +717,12 @@ def dataitem_post(world, **over):
     return d
 
 
-def test_clean_s_data_none_becomes_string_braces(world):
+def test_clean_s_data_none_becomes_empty_dict(world):
     dt = make_spec_item(world['project'], 'DataItemType', 'T', 'int', status='CNF')
     form = build(world, 'add', data=dataitem_post(world, p_link=str(dt.id)))
     assert form.is_valid(), form.errors
-    # KNOWN-ISSUE: s-data-string  (None is replaced by the STRING '{}', not by an empty dict)
-    assert form.cleaned_data['s_data'] == '{}'
+    # FIXED: s-data-string (was: None was replaced by the STRING '{}', not by an empty dict)
+    assert form.cleaned_data['s_data'] == {}
 
 
 def test_clean_s_data_given_json(world):

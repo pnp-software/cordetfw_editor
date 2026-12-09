@@ -12,7 +12,7 @@ from itertools import chain
 from zipfile import ZipFile
 from django.shortcuts import render
 from django.contrib import messages
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.forms import formset_factory                                 
 from django.views import generic
 from django.contrib.auth.models import User
@@ -28,7 +28,7 @@ from django.core.paginator import Paginator
 from django.http import FileResponse
 from django.utils.timezone import get_current_timezone
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, Prefetch, ProtectedError, Q, Subquery
 from django.urls import reverse
 
 from editor.configs import configs
@@ -42,8 +42,8 @@ from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains
                              get_redirect_url, make_temp_dir, get_default_val_set_id, \
                              del_release, list_trac_items_for_latex, make_obs_spec_item_copy, \
                              mark_spec_item_aliases_as_del, create_and_init_spec_item, \
-                             remove_spec_item, update_dom_name_in_val_set, remove_spec_item_aliases, \
-                             get_spec_item_query, get_spec_item_aliases
+                             remove_spec_item, update_spec_item_aliases, remove_spec_item_aliases, \
+                             get_spec_item_query, get_spec_item_aliases, use_links_of_original
 from editor.imports import import_project_tables, extract_project_zip, IMPORT_MAX_UPLOAD_BYTES
 from editor.resources import ProjectResource, ApplicationResource, ProjectUserResource, \
                              ValSetResource, SpecItemResource, ReleaseResource
@@ -113,7 +113,7 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
 
     if field in ('domain', 'name'):
         renames = {}
-        alias_renames = {}      # ValSet -> renames of the split instances which update_dom_name_in_val_set changes
+        alias_renames = {}      # ValSet -> renames of the split instances which update_spec_item_aliases changes
         for item, new_value in updates:
             renames[item.id] = (new_value, item.name) if field == 'domain' else (item.domain, new_value)
             for alias in get_spec_item_aliases(item):
@@ -133,13 +133,23 @@ def index(request):
                                        Q(project_users__user_id=request.user.id)).distinct()
         else:
             projects = projects.none()
+    projects = projects.select_related('owner', 'release').prefetch_related(
+        Prefetch('applications', queryset=Application.objects.select_related('release').order_by('name')),
+        Prefetch('val_sets', queryset=ValSet.objects.filter(name='Default'), to_attr='default_val_sets'))
+    member_project_ids = set(ProjectUser.objects.filter(user_id=request.user.id).values_list('project_id', flat=True)) \
+        if request.user.is_authenticated else set()
+    # number of current items of each project, shown in the confirmation of the deletion (staff only)
+    item_counts = dict(SpecItem.objects.exclude(status__in=('DEL', 'OBS')).values('project_id')
+                       .annotate(n=Count('id')).values_list('project_id', 'n')) if request.user.is_staff else {}
     listOfProjects = []
     for project in projects:
-        userHasAccess = request.user.is_authenticated and ProjectUser.objects.filter(
-            project_id=project, user_id=request.user.id).exists()
-         
-        applications = project.applications.all().order_by('name') 
-        default_val_set_id = get_default_val_set_id(request, project)
+        userHasAccess = project.id in member_project_ids
+
+        applications = project.applications.all()
+        if len(project.default_val_sets) == 1:
+            default_val_set_id = project.default_val_sets[0].id
+        else:       # missing or ambiguous Default ValSet: the lookup reports it
+            default_val_set_id = get_default_val_set_id(request, project)
         
         # Create iterable holding the names of the categories for this project
         project_cats = list(map(lambda x: x.strip(), project.cats.split(',')))
@@ -152,7 +162,8 @@ def index(request):
                                'applications': list(applications),
                                'default_val_set_id': default_val_set_id,
                                'project_configs': project_configs,
-                               'user_has_access': userHasAccess})
+                               'user_has_access': userHasAccess,
+                               'item_count': item_counts.get(project.id, 0)})
     context = {'list_of_projects': listOfProjects}
     return render(request, 'index.html', context=context)
  
@@ -343,30 +354,34 @@ def edit_project(request, project_id):
 def del_project(request, project_id):
     if not can_create_project(request):
         return redirect(base_url)
-    project = Project.objects.get(id=project_id)
-    
-    project_release = project.release
-    
-    spec_items = SpecItem.objects.filter(project_id=project_id)
-    for spec_item in spec_items:    # Remove all cross-references between spec_items
-        spec_item.p_link = None
-        spec_item.s_link = None
-        spec_item.previous = None
-        spec_item.save()
-    SpecItem.objects.filter(project_id=project_id).delete()
-    
-    ValSet.objects.filter(project_id=project_id).delete()
-    applications = Application.objects.filter(project_id=project_id)
-    for application in applications:
-        application_release = application.release
-        application.delete()
-        del_release(request, application_release, 1)
-        
-    ProjectUser.objects.filter(project_id=project_id).delete()
-    Project.objects.filter(id=project_id).delete()
-    del_release(request, project_release, 1)
+    project = get_object_or_404(Project, id=project_id)
+    project_name = project.name
 
-    return redirect(base_url)    
+    # All or nothing. Items of another project that point to items of this project make the
+    # deletion fail (PROTECT); the transaction then restores everything, including the links removed below.
+    try:
+        with transaction.atomic():
+            project_release = project.release
+            # Remove all cross-references between the spec_items of the project
+            SpecItem.objects.filter(project_id=project.id).update(p_link=None, s_link=None, previous=None)
+            SpecItem.objects.filter(project_id=project.id).delete()
+
+            ValSet.objects.filter(project_id=project.id).delete()
+            for application in Application.objects.filter(project_id=project.id):
+                application_release = application.release
+                application.delete()
+                del_release(application_release)
+
+            ProjectUser.objects.filter(project_id=project.id).delete()
+            Project.objects.filter(id=project.id).delete()
+            del_release(project_release)
+    except ProtectedError:
+        messages.error(request, 'Project '+project_name+' cannot be deleted: items of other projects refer to its '
+                                'items. Nothing was deleted.')
+        return redirect(base_url)
+
+    messages.success(request, 'Project '+project_name+' deleted')
+    return redirect(base_url)
 
 
 @login_required
@@ -539,6 +554,16 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     breadcrumb['rest'] = []
     drop_down_items = []
     project_cats = list(map(str.strip, project.cats.split(',')))
+    # links to the full lists of the child categories (configs.json `expand`); some, e.g. Enumerated Value, are not
+    # in the index menus
+    child_lists = []
+    for link in ('s_link', 'p_link'):
+        child_cat = configs['cats'][cat]['expand'].get(link, 'None')
+        if child_cat == 'None' or child_cat not in project_cats or child_cat in [c['cat'] for c in child_lists]:
+            continue
+        child_application_id = application_id if configs['cats'][child_cat]['level'] == 'application' else 0
+        child_lists.append({'cat': child_cat, 'name': configs['cats'][child_cat]['name'],
+                            'application_id': child_application_id})
     for cat_item in project_cats:
         if (cat_item == cat and application_id == 0) or configs['cats'][cat_item]['access_from_index']['level'] != 'Project':
             continue
@@ -624,13 +649,18 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
                             locked_items, project_id, val_set_id, field_to_search,
                             find_string, replace_string, removed_refs
                         )
+                        # The split instances have the domain:name before the change: get them
+                        # first, as an item may take the old domain:name of another one (Int1->Int12, Int12->Int122)
+                        aliases = {item.id: get_spec_item_aliases(item) for item, new_value in updates} \
+                                  if field_to_search in ('domain', 'name') else {}
                         for update_spec_item, new_value in updates:
                             setattr(update_spec_item, field_to_search, new_value)
                             update_spec_item.updated_at = datetime.now(tz=get_current_timezone())
                             update_spec_item.owner = get_user(request)
                             update_spec_item.save()
                             if field_to_search in ('domain', 'name'):     # as in edit_spec_item (issue #94)
-                                update_dom_name_in_val_set(update_spec_item)
+                                update_spec_item_aliases(update_spec_item, aliases[update_spec_item.id],
+                                                         ('domain', 'name'))
                         find_replace_update_count = len(updates)
                     if removed_refs:
                         find_replace_removed_refs = len(removed_refs)
@@ -704,6 +734,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         'sel_rel': sel_rel,
         'sel_rel_id': sel_rel_id,
         'releases': releases,
+        'child_lists': child_lists,
         'get_parameter_sting': get_parameter_sting
     }
     return render(request, 'list_spec_items.html', context)    
@@ -795,10 +826,18 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
         messages.error(request, 'Only SpecItems in state CNF, MOD or NEW can be edited ')
         return redirect(base_url)
     
+    # the links of a split instance are those of its original (link_warnings: they were different)
+    initial_spec_item_values = spec_item_to_edit(spec_item)
+    link_warnings = []
+    if spec_item.val_set.name != 'Default':
+        link_warnings = use_links_of_original(spec_item, initial_spec_item_values)
+
     if request.method == 'POST':   
         form = SpecItemForm('edit', request, cat, project, application, configs['cats'][cat], s_parent_id, p_parent_id, \
-                            request.POST, initial=spec_item_to_edit(spec_item), item_id=spec_item.id)
+                            request.POST, initial=initial_spec_item_values, item_id=spec_item.id)
         if form.is_valid():
+            # The split instances have the domain:name before the change
+            aliases = get_spec_item_aliases(spec_item) if spec_item.val_set.name == 'Default' else []
             if spec_item.status == 'CNF':
                 spec_item = make_obs_spec_item_copy(request, spec_item)
             for key, value in form.cleaned_data.items():    # Copy form inputs into spec_item
@@ -806,18 +845,23 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             spec_item.updated_at = datetime.now(tz=get_current_timezone())
             spec_item.owner = get_user(request)
             spec_item.save()
-            if (spec_item.val_set.name == 'Default') and (('name' in form.changed_data) or ('domain' in form.changed_data)):
-                update_dom_name_in_val_set(spec_item)
+            # A change of domain:name or of a link is propagated to the split instances
+            alias_attrs = [link for link in ('p_link', 's_link') if link in form.changed_data]
+            if ('name' in form.changed_data) or ('domain' in form.changed_data):
+                alias_attrs += ['domain', 'name']
+            if alias_attrs:
+                update_spec_item_aliases(spec_item, aliases, alias_attrs)
             show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, spec_item)
             return redirect(redirect_url)
     else:   
-        initial_spec_item_values = spec_item_to_edit(spec_item)
         if spec_item.status == 'CNF':
             initial_spec_item_values['change_log'] = ''
         form = SpecItemForm('edit', request, cat, project, application, configs['cats'][cat], s_parent_id, p_parent_id, \
                             initial=initial_spec_item_values, item_id=spec_item.id)
+    for warning in link_warnings:       # shown with the form, not after saving
+        messages.warning(request, warning)
 
     # Generate list of items for the auto-completion list
     spec_items = SpecItem.objects.filter(project_id=project_id, val_set=default_val_set.id).\
@@ -956,7 +1000,9 @@ def split_spec_item(request, cat, project_id, application_id, item_id, sel_val, 
             new_spec_item.owner = get_user(request)
             new_spec_item.project = project
             new_spec_item.application = application
-            new_spec_item.p_link = spec_item
+            # the instance is related to spec_item through its domain:name; its links are those of spec_item
+            new_spec_item.p_link = spec_item.p_link
+            new_spec_item.s_link = spec_item.s_link
             new_spec_item.status = 'NEW'
             new_spec_item.save()
             show_warnings(request, form)

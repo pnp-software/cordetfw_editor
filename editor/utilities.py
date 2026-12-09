@@ -374,21 +374,17 @@ def get_default_val_set_id(request, project):
         return 0
     
 
-def del_release(request, release, n):
-    """ 
-        Recursively delete a release and its previous releases. If the depth of recursion 
-        exceeds max_depth, an error is declared and False is returned.
+def del_release(release):
     """
-    if n > configs['general']['max_depth']:
-        messages.error(request, 'Attempt to delete a release has reached the limit '+\
-                                    'on the depth of recursion: '+str(n))
-        return False
-        
-    previous_release = release.previous
-    release.delete()        
-    if previous_release != None:
-        del_release(request, previous_release, n+1)
-    return True                                 
+        Delete a release and all its previous releases, the newest first. The chain is followed iteratively,
+        without a depth limit; a release that appears twice ends the chain.
+    """
+    seen = set()
+    while release is not None and release.id not in seen:
+        seen.add(release.id)
+        previous_release = release.previous
+        release.delete()
+        release = previous_release
 
 
 def list_trac_items_for_latex(spec_item, trac_cat, trac_link):
@@ -405,13 +401,17 @@ def list_trac_items_for_latex(spec_item, trac_cat, trac_link):
       L1, L2, ... Ln through p_link
     Recall: a traceability link sets up a many-to-many relationship between two categories
     of spec_items. 
+    Only L1, L2, ... Ln in the ValSet of spec_item are considered (a split instance of a
+    traceability link has the links of its original, which must not be listed twice).
     """
     if trac_link == 's_link':
         trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                     s_link_id=spec_item.id).exclude(status='DEL').exclude(status='OBS')
+                     s_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                     exclude(status='DEL').exclude(status='OBS')
     else:
         trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                     p_link_id=spec_item.id).exclude(status='DEL').exclude(status='OBS')
+                     p_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                     exclude(status='DEL').exclude(status='OBS')
     
     s = ''
     for link in trac_links:
@@ -472,39 +472,80 @@ def remove_spec_item(request, spec_item):
      
      
 def remove_spec_item_aliases(request, spec_item):
-    """ Remove spec_items attached to argument spec_items but in other ValSets """
-    if spec_item.p_children != None:    
-        for child in spec_item.p_children.all():
-            if child.val_set.name != 'Default':
-                remove_spec_item(request, child)
-  
-  
+    """ Remove the split instances of spec_item (see get_spec_item_aliases) """
+    for alias in get_spec_item_aliases(spec_item):
+        remove_spec_item(request, alias)
+
+
 def mark_spec_item_aliases_as_del(request, spec_item):
-    """ Set status of spec_items attached to argument spec_item but in other ValSet to DEL """           
-    if spec_item.p_children != None:    
-        for child in spec_item.p_children.all():
-            if child.val_set.name != 'Default':
-                child.status = 'DEL'
-                child.updated_at = datetime.now(tz=get_current_timezone())
-                child.owner = get_user(request)
-                child.save()
+    """ Set the status of the split instances of spec_item (see get_spec_item_aliases) to DEL """
+    for alias in get_spec_item_aliases(spec_item):
+        alias.status = 'DEL'
+        alias.updated_at = datetime.now(tz=get_current_timezone())
+        alias.owner = get_user(request)
+        alias.save()
 
-          
+
 def get_spec_item_aliases(spec_item):
-    """ Return the spec_items attached to argument spec_item but in other ValSets (its split instances) """
-    return [child for child in spec_item.p_children.select_related('val_set') if child.val_set.name != 'Default']
-
-
-def update_dom_name_in_val_set(spec_item):
-    """ 
-    Propagate a change in domain:name in spec_item to spec_items in other ValSets.
-    This function assumes that spec_item is in the Default ValSet
     """
-    for child in get_spec_item_aliases(spec_item):
-        child.name = spec_item.name
-        child.domain = spec_item.domain
-        child.save()
-    
+    Return the split instances of spec_item, which is in the Default ValSet: the active (not DEL or OBS)
+    spec_items of its project and category which have its domain:name and belong to another ValSet.
+    An instance is identified by its category and domain:name, not through p_link, which
+    holds a link of the category (e.g. the Type of a Data Item) as in the original.
+    """
+    return list(SpecItem.objects.filter(project_id=spec_item.project_id, cat=spec_item.cat,
+                                        domain=spec_item.domain, name=spec_item.name).
+                exclude(val_set__name='Default').exclude(status='DEL').exclude(status='OBS').
+                select_related('val_set').order_by('id'))
+
+
+def get_spec_item_original(spec_item):
+    """
+    Return the original of spec_item, a split instance in a ValSet other than Default: the active
+    spec_item of its project and category with its domain:name in the Default ValSet (None if there is none)
+    """
+    return SpecItem.objects.filter(project_id=spec_item.project_id, cat=spec_item.cat, domain=spec_item.domain,
+                                   name=spec_item.name, val_set__name='Default').\
+                            exclude(status='DEL').exclude(status='OBS').order_by('id').first()
+
+
+def update_spec_item_aliases(spec_item, aliases, attrs):
+    """
+    Propagate a change of the attributes attrs (domain and name, the links p_link and s_link) of
+    spec_item, which is in the Default ValSet, to its split instances aliases. The instances have the
+    domain:name of spec_item before the change: get them (get_spec_item_aliases) before changing it.
+    """
+    for alias in aliases:
+        for attr in attrs:
+            setattr(alias, attr, getattr(spec_item, attr))
+        alias.save()
+
+
+def use_links_of_original(spec_item, initial):
+    """
+    The links (p_link, s_link) of a split instance are those of its original in the Default
+    ValSet. Set them in initial, the form values of spec_item (an item in another ValSet), and return a
+    warning for every link of the category which was different. A legacy instance has its original in
+    p_link (split used to store it there).
+    """
+    original = get_spec_item_original(spec_item)
+    if original is None:
+        return []
+    warnings = []
+    cat_attrs = configs['cats'][spec_item.cat]['attrs']
+    for link in ('p_link', 's_link'):
+        original_link_id = getattr(original, link + '_id')
+        if (initial[link] != original_link_id) and (link in cat_attrs):
+            label = cat_attrs[link]['label']
+            if initial[link] == original.id:
+                warnings.append('The %s of this instance pointed to its original item; it has been replaced '
+                                'by the %s of the original' % (label, label))
+            else:
+                warnings.append('The %s of this instance differed from that of its original item; it has been '
+                                'replaced by the %s of the original' % (label, label))
+        initial[link] = original_link_id
+    return warnings
+
 
 # Plain SpecItem columns that stay sortable by URL although the list templates do not offer them
 _EXTRA_ORDER_BY_FIELDS = ('domain', 'name', 'title')

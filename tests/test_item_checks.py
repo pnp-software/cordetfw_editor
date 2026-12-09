@@ -161,7 +161,7 @@ def test_split_item_with_invalid_name_is_saved_with_warning(client, w):
     response = edit(client, w, w.legacy, view='split_spec_item', val_set=w.flight.id, n1=2)
     assert response.status_code == 302
     split = SpecItem.objects.get(val_set=w.flight)
-    assert (split.domain, split.name, split.n1, split.p_link) == ('Types', 'Legacy:Name', 2, w.legacy)
+    assert (split.domain, split.name, split.n1, split.p_link) == ('Types', 'Legacy:Name', 2, w.legacy.p_link)
     assert msgs(response) == [('alert-warning', "Name 'Legacy:Name' contains characters that are not allowed: only "
                                                 "alphanumeric characters, underscores and dashes, dots only inside; "
                                                 "please rename the item")]

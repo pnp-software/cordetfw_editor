@@ -93,11 +93,18 @@
     <ul>
     <li>Creating and managing basic users</li>
     <li>Creating projects and assigning their owner</li>
+    <li>Deleting projects</li>
     <li>Assigning basic users to a project</li>
     <li>Assigning specification item categories to a project</li>
     <li>Defining the <a class="text-decoration-none" href="#ValSets">ValSets</a> for the specification items of 
         a project</li>
     </ul>
+    <p>
+    The admin user deletes a project with the trash icon next to it on the index page.
+    Deleting a project removes its specification items with their history, its applications, ValSets and releases, and the list of its users.
+    The deletion cannot be undone: export the project first if a copy is needed.
+    If items of another project refer to items of the project, nothing is deleted.
+    </p>
     <p>
     The <strong>basic users</strong> manage the project 
     and the specification items they contain in accordance with their roles.
@@ -831,18 +838,21 @@
     <li>The val_set attribute of S2 is different from the val_set attribute of all other specification
         items created by splitting S1 (i.e. no two specification items with the same domain and name can 
         belong to the same ValSet) </li>
-    <li>The 'parent' attribute of S2 points to S1</li>
-    <li>Other pointer attributes of S2 are left blank</li>
+    <li>S2 inherits the pointer attributes of S1 (e.g. the type of a data item): they point to the same
+        specification items as those of S1</li>
     <li>Non-pointer attributes of S2 other than domain and name can be set freely</li>
     </ul>
     <p>
+    S2 is related to S1 through its category, domain and name: S1 is the specification item of the same
+    category with the same domain and name in the Default ValSet.
+    Traceability links cannot be split.
     When the two specification items S1 and S2 are edited, the following constraints are enforced:
     </p>
     <ul>
     <li>The ValSet cannot be changed (i.e. the ValSet attribute can only be modified in a split operation)</li>
     <li>The domain and the name of S2  cannot be changed</li>
-    <li>The pointer attributes of S2  cannot be changed (i.e. they must remain blank)</li>
-    <li>If the domain or the name of S1 is updated, the change is propagated to S2</li>
+    <li>The pointer attributes of S2  cannot be changed (i.e. they remain those of S1)</li>
+    <li>If the domain, the name or a pointer attribute of S1 is updated, the change is propagated to S2</li>
     <li>If S1 is deleted, then S2 is deleted, too</li>
     <li>Pointer attributes of S1 can only point to specification items in the Default ValSet</li>
     </ul>
