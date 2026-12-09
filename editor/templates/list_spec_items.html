@@ -32,13 +32,13 @@
         <div class="nav-item dropdown">
             <div class="nav-link dropdown-toggle"
                  data-bs-toggle="dropdown" role="button">
-                Domain: {{ sel_val }}
+                Domain: {% if sel_val == 'Sel_All' %}All{% else %}{{ sel_val }}{% endif %}
             </div>
             <div class="dropdown-menu">
                 {% for domain in domains %}
                 <a class="dropdown-item"
                    href="{% url 'list_spec_items' cat project.id application_id val_set.id domain sel_rel_id %}?disp={{disp}}">
-                    {{ domain }}
+                    {% if domain == 'Sel_All' %}All{% else %}{{ domain }}{% endif %}
                 </a>
                 {% endfor %}
             </div>

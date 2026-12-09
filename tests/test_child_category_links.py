@@ -3,6 +3,8 @@ GitHub #32: the list of a category with children (configs.json `expand`) links t
 category. Enumerated Value, for example, is not in the index menus; its list was reachable only by expanding an
 Enumerated Type and clicking one of its values. The link keeps the ValSet and the release of the current list.
 """
+import re
+
 import pytest
 
 from tests.factories import default_val_set, make_application, make_project, make_spec_item, make_user, make_val_set
@@ -70,3 +72,18 @@ def test_no_link_on_the_history_page(client, owner):
     item = make_spec_item(project, 'EnumType', 'Enums', 'Mode', status='CNF')
     html = client.get('/editor/EnumType/%d/0/%d/Sel_All/list_spec_item_history' % (project.id, item.id)).content.decode()
     assert 'class="nav-link bi-diagram-3"' not in html
+
+
+# GitHub #32: the list reached through "All <child>s" showed the internal URL value "Sel_All" as its domain; the
+# domain filter now shows "All" (the URL keeps Sel_All)
+def test_domain_filter_shows_all_instead_of_the_url_value(client, owner):
+    project = make_project(owner, 'Proj', cats='DataItemType,EnumType,EnumValue,DataItem')
+    dvs = default_val_set(project)
+    mode = make_spec_item(project, 'EnumType', 'Enums', 'Mode')
+    make_spec_item(project, 'EnumValue', 'Mode', 'On', s_link=mode)
+    html = client.get(list_url('EnumValue', project, 0, dvs)).content.decode()
+    assert 'Domain: All' in html
+    assert 'Sel_All' not in re.sub(r'(href|action)="[^"]*"', '', html)        # only in URLs, never as text
+    assert re.search(r'href="%s\?disp=disp_def">\s*All\s*</a>' % re.escape(list_url('EnumValue', project, 0, dvs)), html)
+    html = client.get(list_url('EnumValue', project, 0, dvs).replace('/Sel_All/', '/Mode/')).content.decode()
+    assert 'Domain: Mode' in html
