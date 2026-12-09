@@ -128,7 +128,7 @@ def index(request):
                                        Q(project_users__user_id=request.user.id)).distinct()
         else:
             projects = projects.none()
-    # GitHub #106: number of current items of each project, shown in the confirmation of the deletion (staff only)
+    # number of current items of each project, shown in the confirmation of the deletion (staff only)
     item_counts = dict(SpecItem.objects.exclude(status__in=('DEL', 'OBS')).values('project_id')
                        .annotate(n=Count('id')).values_list('project_id', 'n')) if request.user.is_staff else {}
     listOfProjects = []
@@ -345,7 +345,7 @@ def del_project(request, project_id):
     project = get_object_or_404(Project, id=project_id)
     project_name = project.name
 
-    # GitHub #106: all or nothing. Items of another project that point to items of this project make the
+    # All or nothing. Items of another project that point to items of this project make the
     # deletion fail (PROTECT); the transaction then restores everything, including the links removed below.
     try:
         with transaction.atomic():

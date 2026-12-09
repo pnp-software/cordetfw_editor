@@ -376,8 +376,8 @@ def get_default_val_set_id(request, project):
 
 def del_release(release):
     """
-        Delete a release and all its previous releases, the newest first (GitHub #106: no depth limit, the chain
-        is followed iteratively; a release that appears twice ends the chain).
+        Delete a release and all its previous releases, the newest first. The chain is followed iteratively,
+        without a depth limit; a release that appears twice ends the chain.
     """
     seen = set()
     while release is not None and release.id not in seen:

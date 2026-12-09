@@ -378,7 +378,7 @@ def test_del_project_full_cascade(client, owner, project, dvs, dtype):
     assert Release.objects.count() == n_releases_before - 4
     assert Project.objects.filter(id=other.id).exists()
     assert SpecItem.objects.filter(id=keep_item.id).exists()
-    assert msgs(resp) == [('alert-success', 'Project Proj deleted')]     # GitHub #106: success message
+    assert msgs(resp) == [('alert-success', 'Project Proj deleted')]
 
 
 # ----------------------------------------------------------------------------

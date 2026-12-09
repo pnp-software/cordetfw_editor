@@ -1,10 +1,6 @@
 """
-GitHub #106: deletion of a whole project (staff only).
-
-The function existed, but it was not described in the help page and it was not safe: an error in the middle (e.g. an
-item of another project pointing to an item of the deleted project) left the project with all its links removed,
-the release history was deleted recursively with a depth limit, an unknown project id gave a server error, and the
-confirmation did not say which project would be deleted.
+Deletion of a whole project (staff only): all or nothing, the whole release history, an unknown project id, the
+confirmation and the help page.
 """
 import pytest
 from django.contrib.messages import get_messages

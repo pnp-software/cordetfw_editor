@@ -254,7 +254,6 @@ def test_del_release_deletes_whole_chain():
     r0 = make_release(user)
     r1 = make_release(user, project_version=1, previous=r0)
     r2 = make_release(user, project_version=2, previous=r1)
-    # GitHub #106: del_release(release) follows the chain iteratively, no request/depth arguments
     del_release(r2)
     assert Release.objects.count() == 0
 
@@ -271,7 +270,6 @@ def test_del_release_only_deletes_older_part_of_chain():
 
 
 def test_del_release_has_no_depth_limit():
-    # GitHub #106 (was: the recursion stopped at configs max_depth with an error message, older releases remained)
     user = make_user()
     release = make_release(user)
     for n in range(configs['general']['max_depth'] + 3):
