@@ -34,7 +34,7 @@ from django.urls import reverse
 from editor.configs import configs
 from editor.models import Project, ProjectUser, Application, Release, ValSet, SpecItem
 from editor.forms import ApplicationForm, ProjectForm, ValSetForm, ReleaseForm, SpecItemForm, FindReplaceForm
-from editor.item_checks import validate_identifier
+from editor.item_checks import validate_identifier, item_values, value_warnings, INT_MIN, INT_MAX
 from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains, do_application_release, do_project_release, \
                              get_previous_list, spec_item_to_edit, spec_item_to_latex, \
                              spec_item_to_export, export_to_spec_item, get_expand_items, \
@@ -1104,11 +1104,12 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
                 return 'missing '+field_config['label']+' (number)', warnings
             if not re.fullmatch(r'[+-]?[0-9]+', cell):
                 return field_config['label']+' is not a whole number', warnings
-    try:
-        validate_identifier(item[csv_domain])
-        validate_identifier(item[csv_name])
-    except ValidationError as error:
-        return str(error), warnings
+            # GitHub #13 (form-int-overflow): a number outside the range of the column cannot be stored (was:
+            # 'unexpected error' on MySQL, stored on SQLite); a long digit string is not converted at all
+            sign = '-' if cell.startswith('-') else ''
+            digits = cell.lstrip('+-').lstrip('0') or '0'
+            if (len(digits) > len(str(INT_MAX))) or not (INT_MIN <= int(sign+digits) <= INT_MAX):
+                return field_config['label']+' is out of range ('+str(INT_MIN)+' to '+str(INT_MAX)+')', warnings
     for attr_cfg in attrs.values():
         if attr_cfg['kind'] == 'image':         # Task 6.6b: image-svg-unsanitised
             svg_error = svg_rule_violation(item[attr_cfg['label']])
@@ -1131,6 +1132,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
         new_spec_item = SpecItem()
         new_spec_item.cat = cat
         export_to_spec_item(request, project, item, new_spec_item, warnings)
+        warnings.extend(value_warnings(cat, project, application, item_values(new_spec_item)))
         new_spec_item.status = 'NEW'
         new_spec_item.updated_at = now
         new_spec_item.created_at = now
@@ -1145,6 +1147,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
         else:
             spec_item = q_cat[0]
         export_to_spec_item(request, project, item, spec_item, warnings)
+        warnings.extend(value_warnings(cat, project, application, item_values(spec_item)))
         spec_item.updated_at = datetime.now(tz=get_current_timezone())
         spec_item.owner = get_user(request)
         spec_item.save()

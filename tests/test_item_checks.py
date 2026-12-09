@@ -9,12 +9,16 @@ Matrix: path (form add/edit/copy/split/delete, CSV import, Find & Replace, FW Pr
 (identifier, choice, link target, category rule, integer range) x (new value -> error, stored value -> warning
 and the save succeeds).
 """
+import csv
+import io
 from datetime import datetime, timezone
 from unittest import mock
 
 import pytest
 from django.contrib.messages import get_messages
+from django.core.files.uploadedfile import SimpleUploadedFile
 
+from editor.configs import configs
 from editor.models import SpecItem
 from tests.factories import make_user, make_project, make_spec_item, make_val_set, make_application, \
     default_val_set
@@ -55,6 +59,10 @@ def url(w, view, item, app=0):
     return '/editor/%s/%d/%d/%d/Sel_All/0/%s' % (item.cat, w.project.id, app, item.id, view)
 
 
+def import_url(w, cat):
+    return '/editor/%s/%d/0/%d/Sel_All/import_spec_items' % (cat, w.project.id, w.default.id)
+
+
 def msgs(response):
     return [(m.level_tag, m.message) for m in get_messages(response.wsgi_request)]
 
@@ -72,6 +80,19 @@ def form_data(response, **over):
 
 def edit(client, w, item, view='edit_spec_item', **over):
     return client.post(url(w, view, item), form_data(client.get(url(w, view, item)), **over))
+
+
+def labels(cat):
+    return [attr['label'] for attr in configs['cats'][cat]['attrs'].values()]
+
+
+def csv_upload(cat, rows):
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=labels(cat), delimiter='|', lineterminator='\r\n')
+    writer.writeheader()
+    for row in rows:
+        writer.writerow(dict({label: '' for label in labels(cat)}, ValSet='Default', **row))
+    return {'upload_file': SimpleUploadedFile('items.csv', out.getvalue().encode('utf-8'))}
 
 
 def stored(item):
@@ -319,6 +340,82 @@ def test_add_integer_out_of_range_is_a_form_error(client, w):
     assert response.status_code == 200
     assert 'n1' in response.context['form'].errors
     assert not SpecItem.objects.filter(name='Huge').exists()
+
+
+@pytest.mark.parametrize('cell', [str(10**20), '-2147483649', '2147483648', '1' + '0' * 5000],
+                         ids=['1e20', 'min-1', 'max+1', '5001-digits'])
+def test_csv_integer_out_of_range_is_rejected_with_a_reason(client, w, cell):
+    response = client.post(import_url(w, 'DataItemType'), csv_upload('DataItemType', [
+        {'Domain': 'Types', 'Name': 'Huge', 'Size': cell}, {'Domain': 'Types', 'Name': 'Fine', 'Size': '2147483647'}]))
+    assert msgs(response) == [('alert-danger', '1 imported, 1 rejected. Rejected: line 2: Size is out of range '
+                                               '(-2147483648 to 2147483647)')]
+    assert not SpecItem.objects.filter(name='Huge').exists()
+    assert SpecItem.objects.get(name='Fine').n1 == 2147483647
+
+
+# ======================================================================== CSV import
+def test_csv_export_of_item_with_invalid_name_imports_again_with_warning(client, w):
+    export = client.get('/editor/DataItemType/%d/0/%d/Sel_All/0/export_spec_items' % (w.project.id, w.default.id))
+    assert 'Types|Legacy:Name|' in export.content.decode()
+    response = client.post(import_url(w, 'DataItemType'),
+                           {'upload_file': SimpleUploadedFile('export.csv', export.content)})
+    # rows in domain:name order: line 2 Types:Int32, line 3 Types:Legacy:Name
+    assert msgs(response) == [('alert-warning', "2 imported, 0 rejected. Warnings: line 3: Name 'Legacy:Name' "
+                                                "contains characters that are not allowed: only alphanumeric "
+                                                "characters, underscores and dashes, dots only inside; please "
+                                                "rename the item")]
+    assert stored(w.legacy).status == 'MOD'
+    again = client.get('/editor/DataItemType/%d/0/%d/Sel_All/0/export_spec_items' % (w.project.id, w.default.id))
+    assert again.content == export.content
+
+
+def test_csv_new_row_with_invalid_identifier_is_imported_with_warning(client, w):
+    response = client.post(import_url(w, 'DataItemType'), csv_upload('DataItemType', [
+        {'Domain': '.Types', 'Name': 'a b', 'Size': '1'}]))
+    assert msgs(response) == [('alert-warning',
+                               "1 imported, 0 rejected. Warnings: line 2: Domain '.Types' contains characters that "
+                               "are not allowed: only alphanumeric characters, underscores and dashes, dots only "
+                               "inside; please rename the item; Name 'a b' contains characters that are not "
+                               "allowed: only alphanumeric characters, underscores and dashes, dots only inside; "
+                               "please rename the item")]
+    assert SpecItem.objects.get(domain='.Types', name='a b').status == 'NEW'
+
+
+def test_csv_kind_which_is_not_a_choice_is_imported_with_warning(client, w, packet):
+    response = client.post(import_url(w, 'PacketPar'), csv_upload('PacketPar', [
+        {'Domain': 'Pk', 'Name': 'par1', 'Title': 't', 'Role': 'XYZ', 'Packet': 'Pk:TmHk',
+         'Data Item': 'Ctrl:MaxSpeed', 'Position': '1', 'Group Size': '0', 'Rep counter': '0'},
+        {'Domain': 'Pk', 'Name': 'par2', 'Title': 't', 'Role': 'HK', 'Packet': 'Pk:TmHk',
+         'Data Item': 'Ctrl:MaxSpeed', 'Position': '2', 'Group Size': '0', 'Rep counter': '0'}]))
+    assert msgs(response) == [('alert-warning', "2 imported, 0 rejected. Warnings: line 2: Role 'XYZ' is not one "
+                                                "of the choices: DISC, HK, PCK; please select one of them")]
+    assert SpecItem.objects.get(name='par1').p_kind == 'XYZ'
+
+
+def test_csv_link_target_of_wrong_category_is_imported_with_warning(client, w):
+    make_spec_item(w.project, 'Service', 'Svc', 'Hk', status='CNF', value='3')
+    row = {'Domain': 'Pk', 'Name': 'TmHk', 'Title': 't', 'Sub-Type': '25', 'Type': 'Svc:Hk', 'Kind': 'TM',
+           'Parameters': 'p', 'Destination': 'd'}
+    response = client.post(import_url(w, 'Packet'), csv_upload('Packet', [
+        dict(row, Discriminant='Ctrl:MaxSpeed'), dict(row, Name='TmMode', Discriminant='Types:Mode')]))
+    assert msgs(response) == [('alert-warning', '2 imported, 0 rejected. Warnings: line 2: ' + LINK_WARNING)]
+    assert SpecItem.objects.get(name='TmHk').s_link == w.max_speed
+
+
+def test_csv_data_item_type_of_wrong_category_is_imported_with_warning(client, w):
+    row = {'Domain': 'Ctrl', 'Name': 'Speed', 'Title': 't', 'Value': '1', 'Type': 'Types:On', 'Kind': 'PAR'}
+    response = client.post(import_url(w, 'DataItem'), csv_upload('DataItem', [row]))
+    assert msgs(response) == [('alert-warning', "1 imported, 0 rejected. Warnings: line 2: Type 'Types:On' "
+                                                "(EnumValue) is not a valid link target; please select another one")]
+
+
+def test_csv_data_item_enum_violation_is_imported_with_warning(client, w):
+    row = {'Domain': 'Ctrl', 'Name': 'NewMode', 'Title': 't', 'Type': 'Types:Mode', 'Kind': 'VAR'}
+    response = client.post(import_url(w, 'DataItem'), csv_upload('DataItem', [
+        dict(row, Value='5'), dict(row, Name='GoodMode', Value='#iref:%d' % w.on.id)]))
+    assert msgs(response) == [('alert-warning',
+                               '2 imported, 0 rejected. Warnings: line 2: ' + ENUM_ERR + '; please correct the value')]
+    assert SpecItem.objects.get(name='NewMode').value == '5'
 
 
 # ====================================================================== FW Profile

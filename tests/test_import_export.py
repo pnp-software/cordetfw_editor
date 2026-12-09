@@ -1099,7 +1099,11 @@ def test_import_spec_items_new_item(client, world):
                  Owner='someone-else', Title='Tä')
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, [row]))
     assert response['Location'] == DI_LIST_URL
-    assert messages_of(response) == [('alert-success', '1 imported, 0 rejected')]
+    # GitHub #13: the category rule is checked (was: no check, '1 imported, 0 rejected' as a success): the value of
+    # a data item of an EnumType is no reference to one of its values; it is imported with a warning
+    assert messages_of(response) == [('alert-warning', '1 imported, 0 rejected. Warnings: line 2: Data item value '
+                                                       'must be a reference to an enumerated value of the item type; '
+                                                       'please correct the value')]
     item = get_item(world, 'DataItem', 'Dom', 'Fresh')
     assert item.status == 'NEW'
     assert item.owner == world.rw                          # Owner column is ignored
@@ -1134,9 +1138,12 @@ def test_import_spec_items_ambiguous_link_becomes_none_with_warning(client, worl
     assert get_item(world, 'DataItem', 'Dom', 'L2').p_link is None
     assert get_item(world, 'DataItem', 'Dom', 'L3').p_link == world.color
     # FIXED: import-link-ambiguous (was: the link was lost silently, no message)
+    # GitHub #13: line 3 (value 5 of a data item of the EnumType Types:Color) breaks the category rule, which is
+    # checked now
     assert messages_of(response) == [(
         'alert-warning', '2 imported, 0 rejected. Warnings: line 2: link Type "Dom:Count" is ambiguous '
-                         '(several items have this domain:name), imported without link')]
+                         '(several items have this domain:name), imported without link; line 3: Data item value '
+                         'must be a reference to an enumerated value of the item type; please correct the value')]
 
 
 def test_import_spec_items_empty_or_none_link_gives_no_warning(client, world):
@@ -1298,37 +1305,43 @@ def test_import_spec_items_empty_required_fields_are_imported_with_warning(clien
 
 def test_import_spec_items_warnings_and_rejections_in_one_summary(client, world):
     client.force_login(world.rw)
-    rows = [di_row(Name='W1', Value=''), di_row(Name='Bad Name'), di_row(Name='W2')]
+    # GitHub #13: the rejected row has an unknown ValSet (was: an invalid name, which is imported with a warning now)
+    rows = [di_row(Name='W1', Value=''), di_row(Name='Gone', ValSet='Nope'), di_row(Name='W2')]
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, rows))
     assert messages_of(response) == [(
-        'alert-danger', '2 imported, 1 rejected. Rejected: line 3: ' + IDENT_ERR +
+        'alert-danger', '2 imported, 1 rejected. Rejected: line 3: incorrect ValSet'
         '. Warnings: line 2: empty required field(s) Value')]
 
 
-def test_import_spec_items_empty_domain_or_name_is_rejected(client, world):
-    # an empty Domain or Name fails the identifier rule (it used to be reported as a missing required field)
+def test_import_spec_items_empty_domain_or_name_is_imported_with_warning(client, world):
+    # GitHub #13: a row is rejected only if it cannot be stored; an empty Domain or Name is reported as an empty
+    # required field and imported (was: rejected with the identifier error)
     client.force_login(world.rw)
     rows = [di_row(Domain='', Name='A1'), di_row(Name=''), di_row(Domain='', Name='')]
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, rows))
-    # (identifier rule: an empty Domain or Name is still rejected, with the identifier message)
     assert messages_of(response) == [(
-        'alert-danger', '0 imported, 3 rejected. Rejected: line 2: %s; line 3: %s; line 4: %s'
-                        % (IDENT_ERR, IDENT_ERR, IDENT_ERR))]
-    assert not SpecItem.objects.filter(name='A1').exists()
+        'alert-warning', '3 imported, 0 rejected. Warnings: line 2: empty required field(s) Domain; '
+                         'line 3: empty required field(s) Name; line 4: empty required field(s) Domain, Name')]
+    assert get_item(world, 'DataItem', '', 'A1').status == 'NEW'
 
 
-IDENT_ERR = "['Error: Only alphanumeric characters, underscores and dashes allowed; dots must be internal']"
+def identifier_warning(label, value):
+    return ("%s '%s' contains characters that are not allowed: only alphanumeric characters, underscores and "
+            "dashes, dots only inside; please rename the item" % (label, value))
 
 
 @pytest.mark.parametrize('domain,name', [
     ('Do m', 'Ok'), ('Dom', 'bad name'), ('Dom', 'a/b'), ('.Dom', 'Ok'), ('Dom.', 'Ok'), ('Dom', 'a..b'),
     ('Dom', 'äbc'), ('Dom', 'x:y'), ('Dom', 'a|b')])
 def test_import_spec_items_invalid_identifier(client, world, domain, name):
+    # GitHub #13: an invalid identifier is imported with a warning (was: the row was rejected with the
+    # identifier error), so that an export of an item with such a name can be imported again
     client.force_login(world.rw)
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, [di_row(Domain=domain, Name=name)]))
-    assert messages_of(response) == [(
-        'alert-danger', '0 imported, 1 rejected. Rejected: line 2: ' + IDENT_ERR)]
-    assert SpecItem.objects.filter(project=world.project).count() == 10
+    warning = identifier_warning('Domain', domain) if domain != 'Dom' else identifier_warning('Name', name)
+    assert messages_of(response) == [('alert-warning', '1 imported, 0 rejected. Warnings: line 2: ' + warning)]
+    assert get_item(world, 'DataItem', domain, name).status == 'NEW'
+    assert SpecItem.objects.filter(project=world.project).count() == 11
 
 
 def test_import_spec_items_valid_identifiers_with_inner_dots_and_dashes(client, world):
@@ -1393,11 +1406,13 @@ def test_import_spec_items_aggregated_messages_are_sorted_and_counted(client, wo
             di_row(Domain='Other', Name='O1')]
     response = post_csv(client, '/editor/DataItem/1/0/1/Dom/import_spec_items', csv_bytes(DI_LABELS, rows))
     # Task 7.4b (import-spec-items-no-rollback): one summary message, one entry per rejected row (CSV line)
+    # GitHub #13: line 4 (invalid name) is imported with a warning (was: rejected with the identifier error)
     assert messages_of(response) == [(
         'alert-danger',
-        '4 imported, 4 rejected. Rejected: line 4: ' + IDENT_ERR + '; line 6: incorrect ValSet; '
+        '5 imported, 3 rejected. Rejected: line 6: incorrect ValSet; '
         'line 8: incorrect Domain; line 9: incorrect Domain. '
-        'Warnings: line 5: empty required field(s) Value; line 7: empty required field(s) Value')]
+        'Warnings: line 4: ' + identifier_warning('Name', 'Bad Name') + '; line 5: empty required field(s) Value; '
+        'line 7: empty required field(s) Value')]
 
 
 def test_import_spec_items_mixed_file_keeps_valid_rows_and_ends_with_one_summary(client, world):
@@ -1405,32 +1420,36 @@ def test_import_spec_items_mixed_file_keeps_valid_rows_and_ends_with_one_summary
     # count and an aggregated error count without line numbers; operator 2026-10-24: keep per-row import,
     # always one summary with the rejected CSV lines)
     client.force_login(world.rw)
-    rows = [di_row(Name='Keep1'), di_row(Name='Bad Name'), di_row(Name='Keep2'), di_row(Name='Gone', Value='')]
+    # GitHub #13: the rejected row has an unknown ValSet (was: an invalid name, which is imported with a warning now)
+    rows = [di_row(Name='Keep1'), di_row(Name='Lost', ValSet='Nope'), di_row(Name='Keep2'),
+            di_row(Name='Gone', Value='')]
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, rows))
     assert messages_of(response) == [(
         'alert-danger',
-        '3 imported, 1 rejected. Rejected: line 3: ' + IDENT_ERR + '. Warnings: line 5: empty required field(s) Value')]
+        '3 imported, 1 rejected. Rejected: line 3: incorrect ValSet. Warnings: line 5: empty required field(s) Value')]
     assert SpecItem.objects.filter(project=world.project, name__in=['Keep1', 'Keep2']).count() == 2
     assert SpecItem.objects.filter(project=world.project).count() == 13
 
 
 def test_import_spec_items_summary_lists_at_most_20_rejected_lines(client, world):
     client.force_login(world.rw)
-    rows = [di_row(Name='Bad Name %d' % n) for n in range(23)] + [di_row(Name='Fine')]
+    # GitHub #13: the rejected rows have an unknown ValSet (was: an invalid name, imported with a warning now)
+    rows = [di_row(Name='Lost%d' % n, ValSet='Nope') for n in range(23)] + [di_row(Name='Fine')]
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, rows))
     [(level, text)] = messages_of(response)
     assert level == 'alert-danger'
     assert text.startswith('1 imported, 23 rejected. Rejected: line 2: ')
     assert text.count('line ') == 20
-    assert text.endswith('; line 21: ' + IDENT_ERR + '; ... and 3 more')
+    assert text.endswith('; line 21: incorrect ValSet; ... and 3 more')
 
 
 def test_import_spec_items_summary_line_number_is_the_end_of_a_multiline_record(client, world):
     client.force_login(world.rw)
-    rows = [di_row(Name='Bad Name', Description='two\nlines'), di_row(Name='Bad Name2')]
+    # GitHub #13: the rejected rows have an unknown ValSet (was: an invalid name, imported with a warning now)
+    rows = [di_row(Name='Lost1', ValSet='Nope', Description='two\nlines'), di_row(Name='Lost2', ValSet='Nope')]
     response = post_csv(client, DI_URL, csv_bytes(DI_LABELS, rows))
     [(level, text)] = messages_of(response)
-    assert text == '0 imported, 2 rejected. Rejected: line 3: %s; line 4: %s' % (IDENT_ERR, IDENT_ERR)
+    assert text == '0 imported, 2 rejected. Rejected: line 3: incorrect ValSet; line 4: incorrect ValSet'
 
 
 def test_import_spec_items_failing_row_leaves_no_half_saved_obs_copy(client, world, monkeypatch):

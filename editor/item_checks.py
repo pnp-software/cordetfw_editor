@@ -161,3 +161,8 @@ def check_item_values(cat, project, application, values, stored=None, warn_store
             warnings.append(warning)
     return errors, warnings
 
+
+def value_warnings(cat, project, application, values):
+    """ All violations as warning texts: for values which are accepted as they are (CSV import, FW Profile refresh) """
+    return check_item_values(cat, project, application, values, stored=values)[1]
+
