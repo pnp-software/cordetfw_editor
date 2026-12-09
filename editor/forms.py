@@ -223,16 +223,22 @@ class SpecItemForm(forms.Form):
             val_set_id = self.initial['val_set']
             self.fields['val_set'].queryset = ValSet.objects.filter(id=val_set_id)
 
-        # In split mode, the ValSet can be edited but domain and name
-        # must remain unchanged. The s_link and p_link fields must remain hidden.
+        # In split mode, the ValSet can be edited but domain and name must remain unchanged.
+        # the links (s_link, p_link) are those of the original: visible but not editable.
         if (self.mode == 'split'):
             self.fields['val_set'].queryset = ValSet.objects.filter(project_id=project.id).order_by('name')
             self.fields['domain'].disabled = True
             self.fields['name'].disabled = True
             self.fields['p_link'].disabled = True
-            self.fields['p_link'].widget = forms.HiddenInput()
             self.fields['s_link'].disabled = True
-            self.fields['s_link'].widget = forms.HiddenInput()
+            self.add_initial_links_to_choices()
+
+        # an item in another ValSet than Default is a split instance; its domain, name and
+        # links are those of its original in the Default ValSet and cannot be edited
+        if (self.mode == 'edit') and (self.initial['val_set'] != default_val_set.id):
+            for field in ('domain', 'name', 'p_link', 's_link'):
+                self.fields[field].disabled = True
+            self.add_initial_links_to_choices()
 
         # In delete mode, all fields but the change_log are visible but not editable
         if (self.mode == 'del'):
@@ -241,12 +247,16 @@ class SpecItemForm(forms.Form):
                     self.fields[field].disabled = True
             val_set_id = self.initial['val_set']
             self.fields['val_set'].queryset = ValSet.objects.filter(id=val_set_id)
-            for link_field in ('p_link', 's_link'):
-                link_id = self.initial.get(link_field)
-                if link_id is not None:
-                    self.fields[link_field].queryset = (
-                        self.fields[link_field].queryset | SpecItem.objects.filter(id=link_id)
-                    )
+            self.add_initial_links_to_choices()
+
+    def add_initial_links_to_choices(self):
+        """ The initial value of the link fields (p_link, s_link) is valid even if it is not among their choices """
+        for link_field in ('p_link', 's_link'):
+            link_id = self.initial.get(link_field)
+            if link_id is not None:
+                self.fields[link_field].queryset = (
+                    self.fields[link_field].queryset | SpecItem.objects.filter(id=link_id)
+                )
 
     def clean_s_data(self):
         cs_s_data = self.cleaned_data['s_data']

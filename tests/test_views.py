@@ -1179,7 +1179,7 @@ def test_split_spec_item(client, owner, project, dvs, dtype):
     assert resp.status_code == 302
     assert resp.url == '/editor/DataItem/%d/0/%d/Sel_All/0/list_spec_items#Dom:It' % (project.id, dvs.id)
     new = SpecItem.objects.get(val_set=vs1)
-    assert new.p_link == item          # new alias points to the original
+    assert new.p_link == dtype         # the Type of the original
     assert new.status == 'NEW' and new.owner == owner
     assert (new.domain, new.name, new.value) == ('Dom', 'It', '7')
     item.refresh_from_db()
@@ -1192,7 +1192,7 @@ def test_split_same_val_set_rejected(client, owner, project, dvs, dtype):
                        post_data(domain='Dom', name='It', p_link=dtype.id, val_set=dvs.id))
     assert resp.status_code == 200
     assert resp.context['form'].non_field_errors() == ['Split Error: ValSet is already in use for this domain:name']
-    assert SpecItem.objects.filter(p_link=item).count() == 0
+    assert SpecItem.objects.filter(domain='Dom', name='It').count() == 1
 
 
 @pytest.mark.parametrize('view,text', [('split_spec_item', 'split'), ('del_spec_item', 'deleted')])

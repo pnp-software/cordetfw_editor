@@ -331,7 +331,7 @@
                        href="{% url 'copy_spec_item' cat project.id application_id item.id sel_val sel_rel_id %}"
                        title="Copy {{config.name}}">
                     </a>{% endif %}
-                        {% if sel_rel_id == 0 %}
+                        {% if sel_rel_id == 0 and cat != 'TracLink' %}{# a traceability link has no ValSet-dependent values #}
                         <a class="bi-share-fill me-1 text-decoration-none"
                             href="{% url 'split_spec_item' cat project.id application_id item.id sel_val sel_rel_id %}"
                             title="Split {{config.name}}">
@@ -460,10 +460,10 @@
                        href="{% url 'copy_spec_item' expand_item.cat project.id application_id expand_item.id sel_val sel_rel_id%}?s_parent_id={{item.id}}"
                        title="Copy {{config.expand.s_label}} Child">
                     </a>
-                    <a class="bi-share-fill me-1 text-decoration-none"
+                    {% if expand_item.cat != 'TracLink' %}<a class="bi-share-fill me-1 text-decoration-none"
                        href="{% url 'split_spec_item' expand_item.cat project.id application_id expand_item.id sel_val sel_rel_id %}?s_parent_id={{item.id}}"
                        title="Split {{config.expand.s_label}} Child">
-                    </a>
+                    </a>{% endif %}
                     {% endif %}
                     <a class="bi-pencil-fill me-1 text-decoration-none"
                        href="{% url 'edit_spec_item' expand_item.cat project.id application_id expand_item.id sel_val sel_rel_id %}?s_parent_id={{item.id}}"

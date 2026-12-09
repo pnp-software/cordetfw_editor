@@ -41,8 +41,8 @@ from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains
                              get_redirect_url, make_temp_dir, get_default_val_set_id, \
                              del_release, list_trac_items_for_latex, make_obs_spec_item_copy, \
                              mark_spec_item_aliases_as_del, create_and_init_spec_item, \
-                             remove_spec_item, update_dom_name_in_val_set, remove_spec_item_aliases, \
-                             get_spec_item_query, get_spec_item_aliases
+                             remove_spec_item, update_spec_item_aliases, remove_spec_item_aliases, \
+                             get_spec_item_query, get_spec_item_aliases, use_links_of_original
 from editor.imports import import_project_tables, extract_project_zip, IMPORT_MAX_UPLOAD_BYTES
 from editor.resources import ProjectResource, ApplicationResource, ProjectUserResource, \
                              ValSetResource, SpecItemResource, ReleaseResource
@@ -108,7 +108,7 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
 
     if field in ('domain', 'name'):
         renames = {}
-        alias_renames = {}      # ValSet -> renames of the split instances which update_dom_name_in_val_set changes
+        alias_renames = {}      # ValSet -> renames of the split instances which update_spec_item_aliases changes
         for item, new_value in updates:
             renames[item.id] = (new_value, item.name) if field == 'domain' else (item.domain, new_value)
             for alias in get_spec_item_aliases(item):
@@ -636,13 +636,18 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
                             locked_items, project_id, val_set_id, field_to_search,
                             find_string, replace_string, removed_refs
                         )
+                        # The split instances have the domain:name before the change: get them
+                        # first, as an item may take the old domain:name of another one (Int1->Int12, Int12->Int122)
+                        aliases = {item.id: get_spec_item_aliases(item) for item, new_value in updates} \
+                                  if field_to_search in ('domain', 'name') else {}
                         for update_spec_item, new_value in updates:
                             setattr(update_spec_item, field_to_search, new_value)
                             update_spec_item.updated_at = datetime.now(tz=get_current_timezone())
                             update_spec_item.owner = get_user(request)
                             update_spec_item.save()
                             if field_to_search in ('domain', 'name'):     # as in edit_spec_item (issue #94)
-                                update_dom_name_in_val_set(update_spec_item)
+                                update_spec_item_aliases(update_spec_item, aliases[update_spec_item.id],
+                                                         ('domain', 'name'))
                         find_replace_update_count = len(updates)
                     if removed_refs:
                         find_replace_removed_refs = len(removed_refs)
@@ -801,10 +806,18 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
         messages.error(request, 'Only SpecItems in state CNF, MOD or NEW can be edited ')
         return redirect(base_url)
     
+    # the links of a split instance are those of its original (link_warnings: they were different)
+    initial_spec_item_values = spec_item_to_edit(spec_item)
+    link_warnings = []
+    if spec_item.val_set.name != 'Default':
+        link_warnings = use_links_of_original(spec_item, initial_spec_item_values)
+
     if request.method == 'POST':   
         form = SpecItemForm('edit', request, cat, project, application, configs['cats'][cat], s_parent_id, p_parent_id, \
-                            request.POST, initial=spec_item_to_edit(spec_item), item_id=spec_item.id)
+                            request.POST, initial=initial_spec_item_values, item_id=spec_item.id)
         if form.is_valid():
+            # The split instances have the domain:name before the change
+            aliases = get_spec_item_aliases(spec_item) if spec_item.val_set.name == 'Default' else []
             if spec_item.status == 'CNF':
                 spec_item = make_obs_spec_item_copy(request, spec_item)
             for key, value in form.cleaned_data.items():    # Copy form inputs into spec_item
@@ -812,17 +825,22 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             spec_item.updated_at = datetime.now(tz=get_current_timezone())
             spec_item.owner = get_user(request)
             spec_item.save()
-            if (spec_item.val_set.name == 'Default') and (('name' in form.changed_data) or ('domain' in form.changed_data)):
-                update_dom_name_in_val_set(spec_item)
+            # A change of domain:name or of a link is propagated to the split instances
+            alias_attrs = [link for link in ('p_link', 's_link') if link in form.changed_data]
+            if ('name' in form.changed_data) or ('domain' in form.changed_data):
+                alias_attrs += ['domain', 'name']
+            if alias_attrs:
+                update_spec_item_aliases(spec_item, aliases, alias_attrs)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, spec_item)
             return redirect(redirect_url)
     else:   
-        initial_spec_item_values = spec_item_to_edit(spec_item)
         if spec_item.status == 'CNF':
             initial_spec_item_values['change_log'] = ''
         form = SpecItemForm('edit', request, cat, project, application, configs['cats'][cat], s_parent_id, p_parent_id, \
                             initial=initial_spec_item_values, item_id=spec_item.id)
+    for warning in link_warnings:       # shown with the form, not after saving
+        messages.warning(request, warning)
 
     # Generate list of items for the auto-completion list
     spec_items = SpecItem.objects.filter(project_id=project_id, val_set=default_val_set.id).\
@@ -956,7 +974,9 @@ def split_spec_item(request, cat, project_id, application_id, item_id, sel_val, 
             new_spec_item.owner = get_user(request)
             new_spec_item.project = project
             new_spec_item.application = application
-            new_spec_item.p_link = spec_item
+            # the instance is related to spec_item through its domain:name; its links are those of spec_item
+            new_spec_item.p_link = spec_item.p_link
+            new_spec_item.s_link = spec_item.s_link
             new_spec_item.status = 'NEW'
             new_spec_item.save()
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\

@@ -82,24 +82,30 @@ def disp_trac(context, spec_item, trac_cat, trac_link, sel_rel):
       and which point to S through their s_link
     - It returns a string holding a list of the spec_items which are pointed at by
       L1, L2, ... Ln through their p_link
+    Only L1, L2, ... Ln in the ValSet of spec_item are considered (a split instance of a
+    traceability link has the links of its original, which must not be listed twice).
     """
     
     if sel_rel == None:
         sel_rel_id = 0
         if trac_link == 's_link':
             trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                        s_link_id=spec_item.id).exclude(status='DEL').exclude(status='OBS')
+                        s_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                        exclude(status='DEL').exclude(status='OBS')
         else:
             trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                        p_link_id=spec_item.id).exclude(status='DEL').exclude(status='OBS')
+                        p_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                        exclude(status='DEL').exclude(status='OBS')
     else:
         sel_rel_id = sel_rel.id
         if trac_link == 's_link':
             trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                        s_link_id=spec_item.id).exclude(status='NEW').exclude(status='MOD')
+                        s_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                        exclude(status='NEW').exclude(status='MOD')
         else:
             trac_links = SpecItem.objects.filter(project_id=spec_item.project_id, cat=trac_cat,
-                        p_link_id=spec_item.id).exclude(status='NEW').exclude(status='MOD')
+                        p_link_id=spec_item.id, val_set_id=spec_item.val_set_id).\
+                        exclude(status='NEW').exclude(status='MOD')
         # Only retain items created before the release date
         trac_links = trac_links.filter(created_at__lte=sel_rel.updated_at)
         # Exclude CNF items updated after the release date
