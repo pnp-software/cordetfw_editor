@@ -33,8 +33,8 @@ from django.urls import reverse
 
 from editor.configs import configs
 from editor.models import Project, ProjectUser, Application, Release, ValSet, SpecItem
-from editor.forms import ApplicationForm, ProjectForm, ValSetForm, ReleaseForm, SpecItemForm, FindReplaceForm, \
-                         validate_identifier
+from editor.forms import ApplicationForm, ProjectForm, ValSetForm, ReleaseForm, SpecItemForm, FindReplaceForm
+from editor.item_checks import validate_identifier
 from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains, do_application_release, do_project_release, \
                              get_previous_list, spec_item_to_edit, spec_item_to_latex, \
                              spec_item_to_export, export_to_spec_item, get_expand_items, \
@@ -704,6 +704,12 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     return render(request, 'list_spec_items.html', context)    
 
 
+def show_warnings(request, form):
+    """ GitHub #13: show the warnings of a saved SpecItemForm (rules broken by values which were already stored) """
+    for text in form.warnings:
+        messages.warning(request, text)
+
+
 def refuse_on_release_view(request, cat, project_id, application_id, default_val_set_id, sel_val, sel_rel_id):
     """ Issue #38: a release view is read-only; report it and return to the list of that release """
     messages.error(request, 'This operation is not available on a release view')
@@ -748,6 +754,7 @@ def add_spec_item(request, cat, project_id, application_id, sel_val, sel_rel_id)
             new_spec_item.project = project
             new_spec_item.application = application
             new_spec_item.save()
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, new_spec_item)
             return redirect(redirect_url)
@@ -796,6 +803,7 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             spec_item.save()
             if (spec_item.val_set.name == 'Default') and (('name' in form.changed_data) or ('domain' in form.changed_data)):
                 update_dom_name_in_val_set(spec_item)
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, spec_item)
             return redirect(redirect_url)
@@ -891,6 +899,7 @@ def copy_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             new_spec_item.application = application
             new_spec_item.status = 'NEW'
             new_spec_item.save()
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, new_spec_item)
             return redirect(redirect_url)
@@ -941,6 +950,7 @@ def split_spec_item(request, cat, project_id, application_id, item_id, sel_val, 
             new_spec_item.p_link = spec_item
             new_spec_item.status = 'NEW'
             new_spec_item.save()
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, new_spec_item)
             return redirect(redirect_url)

@@ -9,17 +9,11 @@ from crispy_forms.layout import Submit, Button
 from .utilities import get_user_choices, get_p_kind_choices, get_s_kind_choices
 from editor.convert import get_pattern_edit, pattern_db, convert_edit_to_db
 from editor.models import Application, ValSet, Project, SpecItem
-from editor.configs import configs, get_p_link_choices, get_s_link_choices, do_cat_specific_checks
+from editor.configs import configs, get_p_link_choices, get_s_link_choices
 from editor import ext_cats
 from editor.svg_check import check_svg_value
-
-# Regex pattern for 'domain' and 'name' (alphanumeric characters, underscores, dashes, and dots only in internal positions)
-pattern_identifier = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$')
-identifier_error = 'Error: Only alphanumeric characters, underscores and dashes allowed; dots must be internal'
-
-def validate_identifier(value):
-    if not pattern_identifier.fullmatch(value):
-        raise ValidationError(identifier_error)
+from editor.item_checks import pattern_identifier, identifier_error, validate_identifier, check_item_values, \
+                               item_values, same_value, INT_MIN, INT_MAX
 
 class ProjectForm(forms.Form):
     name = forms.CharField()
@@ -117,8 +111,9 @@ class FindReplaceForm(forms.Form):
 
 
 class SpecItemForm(forms.Form):
-    domain = forms.CharField(max_length=255, validators=[validate_identifier])
-    name = forms.CharField(max_length=255, validators=[validate_identifier])
+    # GitHub #13: the identifier rule is checked in clean(), only for a value which is entered or changed
+    domain = forms.CharField(max_length=255)
+    name = forms.CharField(max_length=255)
     title = forms.CharField(max_length=255)
     desc = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
     value = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
@@ -132,9 +127,10 @@ class SpecItemForm(forms.Form):
     val_set = forms.ModelChoiceField(queryset=None, empty_label=None)
     p_link = forms.ModelChoiceField(queryset=None, empty_label='')
     s_link = forms.ModelChoiceField(queryset=None, empty_label='')
-    n1 = forms.IntegerField()
-    n2 = forms.IntegerField()
-    n3 = forms.IntegerField()
+    # GitHub #13 (form-int-overflow): a value outside the range of the database column is a form error
+    n1 = forms.IntegerField(min_value=INT_MIN, max_value=INT_MAX)
+    n2 = forms.IntegerField(min_value=INT_MIN, max_value=INT_MAX)
+    n3 = forms.IntegerField(min_value=INT_MIN, max_value=INT_MAX)
     t1 = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
     t2 = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
     t3 = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
@@ -154,6 +150,8 @@ class SpecItemForm(forms.Form):
         self.config = config
         self.request = request
         self.item_id = item_id
+        self.warnings = []      # GitHub #13: texts about stored violations, shown after the save
+        self._stored = None
         if mode == 'del':
             self.fields['submit'].label = 'Delete'
         else:
@@ -241,11 +239,16 @@ class SpecItemForm(forms.Form):
                     self.fields[field].disabled = True
             val_set_id = self.initial['val_set']
             self.fields['val_set'].queryset = ValSet.objects.filter(id=val_set_id)
+
+        # GitHub #13: in edit, split and delete mode the stored link remains a valid choice, also if it is not
+        # one of the choices (e.g. a target of another category, imported from a CSV file): the item can be
+        # saved (with a warning), split and deleted; edit mode offers the valid targets besides it
+        if self.mode in ('edit', 'split', 'del'):
             for link_field in ('p_link', 's_link'):
                 link_id = self.initial.get(link_field)
                 if link_id is not None:
                     self.fields[link_field].queryset = (
-                        self.fields[link_field].queryset | SpecItem.objects.filter(id=link_id)
+                        self.fields[link_field].queryset | SpecItem.objects.filter(id=link_id, project_id=project.id)
                     )
 
     def clean_s_data(self):
@@ -254,8 +257,35 @@ class SpecItemForm(forms.Form):
             cs_s_data = '{}'
         return cs_s_data
                     
+    def stored_values(self):
+        """ GitHub #13: the values of the stored item in edit and split mode; None for a new item (add, copy) """
+        if (self.mode not in ('edit', 'split')) or (self.item_id is None):
+            return None
+        if self._stored is None:
+            self._stored = item_values(SpecItem.objects.get(id=self.item_id), self.config['attrs'])
+        return self._stored
+
+    def check_values(self, values):
+        """ GitHub #13: check values (see check_item_values); keep the warnings and return the errors """
+        errors, warnings = check_item_values(self.cat, self.project, self.application, values, self.stored_values())
+        self.warnings.extend(warnings)
+        return errors
+
     def clean(self):
         cd = self.cleaned_data
+        ext_attrs = self.config['ext_attrs']
+        if self.mode == 'del':
+            # GitHub #13: only the change log is written. A stored value which breaks a rule of its (disabled)
+            # field, e.g. an empty required field or a kind which is not one of the choices, does not block it.
+            for field in [f for f in self.errors if (f in self.config['attrs']) and self.fields[f].disabled]:
+                del self.errors[field]
+                cd[field] = self.initial.get(field)
+        else:
+            # GitHub #13: the identifier rule (it was a validator of the domain and name fields: its errors are
+            # shown together with those of the other fields). FW Profile attributes are checked below.
+            for field, text in self.check_values({attr: cd[attr] for attr in ('domain', 'name')
+                                                  if (attr in cd) and (attr not in ext_attrs)}):
+                self.add_error(field, text)
         if self.errors:
             return cd
 
@@ -291,19 +321,24 @@ class SpecItemForm(forms.Form):
 
         # Fields F of kind 'eval_ref' may only contain internal references to spec_items with the following
         # characteristics: (a) they contain field F and (b) field F is of type 'eval_ref'
+        # (GitHub #13: not checked in delete mode; an error is raised below, after the conversion to the 'db'
+        #  representation, unless the value is the stored one)
+        eval_ref_errors = []
         for field in self.fields:  
-            if (field in self.config['attrs']) and (not field in self.config['ext_attrs']):
+            if (field in self.config['attrs']) and (not field in self.config['ext_attrs']) and (self.mode != 'del'):
                 if self.config['attrs'][field]['kind'] == 'eval_ref':
                     internal_refs = re.findall(get_pattern_edit(self.project.id), cd[field])
                     for ref in internal_refs:
                         if not field in configs['cats'][ref[0]]['attrs']:
                             err_msg = 'The field \"'+field+'\" of kind eval_ref contains internal reference ' + \
                                       str(ref) + ' to a spec_item which does not support field \"' + field + '\"'
-                            raise forms.ValidationError(err_msg)
+                            eval_ref_errors.append((field, err_msg))
+                            break
                         if configs['cats'][ref[0]]['attrs'][field]['kind'] != 'eval_ref':
                             err_msg = 'The field \"'+field+'\" of kind eval_ref contains internal reference ' + \
                                       str(ref) + ' to a spec_item whose field \"' + field + '\" is not of kind eval_ref'
-                            raise forms.ValidationError(err_msg)
+                            eval_ref_errors.append((field, err_msg))
+                            break
  
         # Fields of kind 'ref_text' or 'eval_ref' are converted from 'edit' to 'db' representation
         # (but external attribute fields are left untouched because they are loaded from an
@@ -312,6 +347,14 @@ class SpecItemForm(forms.Form):
             if (field in self.config['attrs']) and (not field in self.config['ext_attrs']):
                 if (self.config['attrs'][field]['kind'] == 'ref_text') or  (self.config['attrs'][field]['kind'] == 'eval_ref'):
                     cd[field] = convert_edit_to_db(self.project, cd[field])
+
+        # GitHub #13: an eval_ref value which is stored unchanged gives a warning, an entered one an error
+        stored = self.stored_values()
+        for field, err_msg in eval_ref_errors:
+            if (stored is not None) and same_value(cd[field], stored[field]):
+                self.warnings.append(err_msg + '; please correct the value')
+            else:
+                raise forms.ValidationError(err_msg)
         
         # Verify that, in add and copy modes, the domain:name pair is unique within non-deleted, 
         # non-obsolete spec_items in the project and ValSet
@@ -340,10 +383,18 @@ class SpecItemForm(forms.Form):
                      domain=cd['domain'], name=cd['name'], val_set_id=cd['val_set']).exists():
                 raise forms.ValidationError('Split Error: ValSet is already in use for this domain:name')
         
-        # Perform category-specific checks
-        check_msg = do_cat_specific_checks(self)
-        if check_msg != '':
-            raise forms.ValidationError(check_msg)
+        # GitHub #13: the other rules (choices, link targets and the category-specific checks of
+        # do_cat_specific_checks; the identifier rule for FW Profile attributes): an error for an entered or
+        # changed value, a warning for a stored one, nothing in delete mode (item_checks.py)
+        if self.mode != 'del':
+            errors = self.check_values({attr: cd[attr] for attr in self.config['attrs'] if (attr in cd) and
+                                        ((attr in ext_attrs) or (attr not in ('domain', 'name')))})
+            for field, text in errors:
+                if field is not None:
+                    self.add_error(field, text)
+            for field, text in errors:
+                if field is None:
+                    raise forms.ValidationError(text)
  
         return cd
  

@@ -109,19 +109,32 @@ def get_s_link_choices(cat, project, application, s_parent_id, p_parent_id):
     return SpecItem.objects.none()
 
 #-------------------------------------------------------------------------------------------------    
+# The attributes which the category-specific checks of a category read. GitHub #13: a violation is an error only
+# if the user enters or changes one of them; a violation which is already stored is a warning (item_checks.py).
+CAT_SPECIFIC_CHECK_ATTRS = {'DataItem': ('value', 'p_link')}
+
+
 def do_cat_specific_checks(form):
-    """ Perform the category-specific checks for data items """
-    cd = form.cleaned_data
+    """ Perform the category-specific checks on the cleaned data of a spec_item form (see cat_specific_check) """
+    return cat_specific_check(form.cat, getattr(form, 'project', None), form.cleaned_data)
+
+
+def cat_specific_check(cat, project, values):
+    """
+    Perform the category-specific checks for data items on the values (attribute: value in database
+    representation, a link is a SpecItem) of a spec_item of category cat. Return the error text ('' if none).
+    """
+    cd = values
     
     # Verify that the value of a data item of enumerated type is an internal reference to an enumerated 
     # value of the data item's type
-    if (form.cat == 'DataItem') and (cd.get('p_link') is not None) and (cd['p_link'].cat == 'EnumType'):
+    if (cat == 'DataItem') and (cd.get('p_link') is not None) and (cd['p_link'].cat == 'EnumType'):
         m = re.match(pattern_db, cd['value'].strip())
         if (m == None) or (m.span()[1] != len(cd['value'].strip())):
             return 'Data item value must be a reference to an enumerated value of the item type'
         ref = cd['value'].strip().split(':')
         try:
-            enum_val = SpecItem.objects.get(id=ref[1], cat='EnumValue', project_id=form.project.id)
+            enum_val = SpecItem.objects.get(id=ref[1], cat='EnumValue', project_id=project.id)
         except ObjectDoesNotExist:
             return 'Data item value must be a reference to an enumerated value of the item type: '+\
                    'The reference is invalid'
