@@ -534,8 +534,8 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     breadcrumb['rest'] = []
     drop_down_items = []
     project_cats = list(map(str.strip, project.cats.split(',')))
-    # GitHub #32: links to the full lists of the child categories (configs.json `expand`) of this category, e.g.
-    # Enumerated Value, which is not in the index menus; same ValSet and release as this list
+    # links to the full lists of the child categories (configs.json `expand`); some, e.g. Enumerated Value, are not
+    # in the index menus
     child_lists = []
     for link in ('s_link', 'p_link'):
         child_cat = configs['cats'][cat]['expand'].get(link, 'None')

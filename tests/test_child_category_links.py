@@ -1,7 +1,6 @@
 """
-GitHub #32: the list of a category with children (configs.json `expand`) links to the full list of each child
-category. Enumerated Value, for example, is not in the index menus; its list was reachable only by expanding an
-Enumerated Type and clicking one of its values. The link keeps the ValSet and the release of the current list.
+The list of a category with children (configs.json `expand`) links to the full list of each child category, with
+the ValSet and the release of the current list.
 """
 import re
 
@@ -74,8 +73,6 @@ def test_no_link_on_the_history_page(client, owner):
     assert 'class="nav-link bi-diagram-3"' not in html
 
 
-# GitHub #32: the list reached through "All <child>s" showed the internal URL value "Sel_All" as its domain; the
-# domain filter now shows "All" (the URL keeps Sel_All)
 def test_domain_filter_shows_all_instead_of_the_url_value(client, owner):
     project = make_project(owner, 'Proj', cats='DataItemType,EnumType,EnumValue,DataItem')
     dvs = default_val_set(project)
