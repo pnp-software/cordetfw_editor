@@ -28,7 +28,7 @@ from django.core.paginator import Paginator
 from django.http import FileResponse
 from django.utils.timezone import get_current_timezone
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import OuterRef, Prefetch, Q, Subquery
 from django.urls import reverse
 
 from editor.configs import configs
@@ -128,13 +128,20 @@ def index(request):
                                        Q(project_users__user_id=request.user.id)).distinct()
         else:
             projects = projects.none()
+    projects = projects.select_related('owner', 'release').prefetch_related(
+        Prefetch('applications', queryset=Application.objects.select_related('release').order_by('name')),
+        Prefetch('val_sets', queryset=ValSet.objects.filter(name='Default'), to_attr='default_val_sets'))
+    member_project_ids = set(ProjectUser.objects.filter(user_id=request.user.id).values_list('project_id', flat=True)) \
+        if request.user.is_authenticated else set()
     listOfProjects = []
     for project in projects:
-        userHasAccess = request.user.is_authenticated and ProjectUser.objects.filter(
-            project_id=project, user_id=request.user.id).exists()
-         
-        applications = project.applications.all().order_by('name') 
-        default_val_set_id = get_default_val_set_id(request, project)
+        userHasAccess = project.id in member_project_ids
+
+        applications = project.applications.all()
+        if len(project.default_val_sets) == 1:
+            default_val_set_id = project.default_val_sets[0].id
+        else:       # missing or ambiguous Default ValSet: the lookup reports it
+            default_val_set_id = get_default_val_set_id(request, project)
         
         # Create iterable holding the names of the categories for this project
         project_cats = list(map(lambda x: x.strip(), project.cats.split(',')))
