@@ -1,5 +1,5 @@
 """
-GitHub #13: the checks of the attribute values of a spec_item, shared by the spec_item form (add, edit, copy,
+The checks of the attribute values of a spec_item, shared by the spec_item form (add, edit, copy,
 split), the CSV import of a category, Find & Replace and the FW Profile add/refresh (categories Model and FCP).
 
 Existing data which breaks a rule stays editable, deletable, splittable, exportable and importable. A violation

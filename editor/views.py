@@ -105,7 +105,7 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
         if configs['cats'][item.cat]['attrs'].get(field, {}).get('kind') in ('ref_text', 'eval_ref'):
             new_value = neutralise_foreign_irefs(item.project, new_value, removed)   # iref-cross-project-disclosure
         model_field.clean(new_value, item)
-        # GitHub #13: a value which the replacement makes invalid is refused (a stored violation is not)
+        # a value which the replacement makes invalid is refused (a stored violation is not)
         error = replaced_value_error(item, field, new_value)
         if error is not None:
             raise ValidationError(error + ' (item ' + item.domain + ':' + item.name + ')')
@@ -710,7 +710,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
 
 
 def show_warnings(request, form):
-    """ GitHub #13: show the warnings of a saved SpecItemForm (rules broken by values which were already stored) """
+    """ Show the warnings of a saved SpecItemForm (rules broken by values which were already stored) """
     for text in form.warnings:
         messages.warning(request, text)
 
@@ -859,7 +859,7 @@ def refresh_spec_item(request, cat, project_id, application_id, item_id, sel_val
         spec_item.updated_at = datetime.now(tz=get_current_timezone())
         spec_item.owner = get_user(request)
         spec_item.save()
-        # GitHub #13: the FW Profile attributes are taken as they are; a broken rule (e.g. a name which is
+        # the FW Profile attributes are taken as they are; a broken rule (e.g. a name which is
         # not an identifier) is reported as a warning
         for text in value_warnings(cat, project, spec_item.application, item_values(spec_item, REFRESHED_ATTRS)):
             messages.warning(request, text)
@@ -1113,8 +1113,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
                 return 'missing '+field_config['label']+' (number)', warnings
             if not re.fullmatch(r'[+-]?[0-9]+', cell):
                 return field_config['label']+' is not a whole number', warnings
-            # GitHub #13 (form-int-overflow): a number outside the range of the column cannot be stored (was:
-            # 'unexpected error' on MySQL, stored on SQLite); a long digit string is not converted at all
+            # a number outside the range of the column cannot be stored; a long digit string is not converted at all
             sign = '-' if cell.startswith('-') else ''
             digits = cell.lstrip('+-').lstrip('0') or '0'
             if (len(digits) > len(str(INT_MAX))) or not (INT_MIN <= int(sign+digits) <= INT_MAX):

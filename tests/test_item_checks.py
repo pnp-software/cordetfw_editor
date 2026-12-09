@@ -1,7 +1,7 @@
 """
-GitHub #13: systematic checks of the attribute values of spec_items (editor/item_checks.py).
+Systematic checks of the attribute values of spec_items (editor/item_checks.py).
 
-Principle (2026-12-09): existing data which breaks a rule stays editable, deletable, splittable, exportable and
+Principle: existing data which breaks a rule stays editable, deletable, splittable, exportable and
 importable; the user gets a warning asking to correct it. A blocking error is only for a value which the user
 enters or changes now.
 

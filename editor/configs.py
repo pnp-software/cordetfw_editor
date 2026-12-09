@@ -109,7 +109,7 @@ def get_s_link_choices(cat, project, application, s_parent_id, p_parent_id):
     return SpecItem.objects.none()
 
 #-------------------------------------------------------------------------------------------------    
-# The attributes which the category-specific checks of a category read. GitHub #13: a violation is an error only
+# The attributes which the category-specific checks of a category read. A violation is an error only
 # if the user enters or changes one of them; a violation which is already stored is a warning (item_checks.py).
 CAT_SPECIFIC_CHECK_ATTRS = {'DataItem': ('value', 'p_link')}
 
