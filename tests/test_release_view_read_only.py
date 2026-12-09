@@ -21,6 +21,9 @@ pytestmark = pytest.mark.django_db
 REFUSED = 'This operation is not available on a release view'
 MUTATING_VIEWS = ('add_spec_item', 'edit_spec_item', 'copy_spec_item', 'split_spec_item',
                   'del_spec_item', 'refresh_spec_item')
+# Links a release view does not show: the mutating views and the import (an import always goes into the
+# current version; its URL has no release, so it is hidden only)
+HIDDEN_ON_RELEASE_VIEW = MUTATING_VIEWS + ('import_spec_items',)
 REL_TIME = datetime(2024, 2, 1, 12, 0, tzinfo=timezone.utc)   # after FIXED_TIME: the items belong to the release
 SVG_OLD = '<svg xmlns="http://www.w3.org/2000/svg"><desc>old</desc></svg>'
 SVG_NEW = '<svg xmlns="http://www.w3.org/2000/svg"><desc>new</desc></svg>'
@@ -133,7 +136,7 @@ def test_release_view_shows_no_link_that_changes_items(client, w, disp):
     assert resp.status_code == 200
     assert [(i.domain, i.name) for i in resp.context['page_items']] == [('Dom', 'It')]
     content = resp.content.decode()
-    for view in MUTATING_VIEWS:
+    for view in HIDDEN_ON_RELEASE_VIEW:
         assert '/' + view not in content, view
     assert 'Add Data Item' not in content
 
@@ -144,15 +147,17 @@ def test_expanded_release_view_shows_no_link_that_changes_items(client, w, expan
     assert resp.status_code == 200
     assert [(i.domain, i.name) for i in resp.context['page_items']] == [('E', 'T')]
     content = resp.content.decode()
-    for view in MUTATING_VIEWS:
+    for view in HIDDEN_ON_RELEASE_VIEW:
         assert '/' + view not in content, view
     assert 'Add Enumerated Type' not in content
 
 
-def test_current_view_still_shows_the_copy_and_add_links(client, w):
+def test_current_view_still_shows_the_copy_add_and_import_links(client, w):
     resp = client.get(list_url(w))
     assert resp.status_code == 200
     content = resp.content.decode()
+    assert ('href="/editor/DataItem/%d/0/%d/Sel_All/import_spec_items">\n            Import'
+            % (w.project.id, w.dvs.id)) in content
     assert ('href="/editor/DataItem/%d/0/Sel_All/0/add_spec_item">\n            Add Data Item'
             % w.project.id) in content
     for item in (w.item, w.new_item):

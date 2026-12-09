@@ -205,11 +205,11 @@
                 {% endif %}
             </div>
         </div>
-        <!-- import -->
+        <!-- import -->{% if sel_rel_id == 0 %}
         <a class="nav-link bi-cloud-upload"
            href="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}">
             Import
-        </a>
+        </a>{% endif %}
         <!-- display format -->
         <div class="btn-group ms-auto me-3" role="group" aria-label="view control">
             <a class="btn
