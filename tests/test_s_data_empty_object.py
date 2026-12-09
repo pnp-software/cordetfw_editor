@@ -1,8 +1,8 @@
 """
-GitHub #76 / s-data-string (option 1): a missing `s_data` is stored as the empty JSON object `{}`, not as the JSON
-string `"{}"`. The edit form always sends the hidden `s_data` field; an edit request without it (or with `null`, which
-the form shows after such a request failed validation) stored the string. Items that already store the string keep it
-(no data migration); every read path accepts both forms.
+A missing `s_data` is stored as the empty JSON object `{}`, not as the JSON string `"{}"`. The edit form always sends
+the hidden `s_data` field; an edit request can still come without it, or with `null`, which the form shows after such
+a request failed validation. Items that already store the string keep it (no data migration); every read path accepts
+both forms.
 """
 from html.parser import HTMLParser
 
@@ -96,7 +96,7 @@ def test_edit_without_s_data_stores_an_empty_object(client, owner_item):
 
 
 def test_stored_string_braces_are_kept(client, owner_item):
-    # option 1 of the s-data-string ticket: no data migration; an item that stores the string keeps it
+    # no data migration: an item that stores the string keeps it
     SpecItem.objects.filter(id=owner_item.id).update(s_data='{}')
     owner_item.refresh_from_db()
     assert owner_item.s_data == '{}'
