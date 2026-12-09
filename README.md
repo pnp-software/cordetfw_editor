@@ -19,6 +19,7 @@
   - Optional keys: `CSRF_TRUSTED_ORIGINS`, `AXES_LOCKOUT_PARAMETERS` (see `docs/migration/ROLLOUT.md`),
     `TEMP_DIR` (directory for project export/import files, default `/tmp`; a server setting that is never
     part of a project configuration)
+  - Required key `EMAIL` (SMTP server, see "Accounts and Passwords" below); optional `REGISTRATION_OPEN`
 - Set up a MySQL server (8.0.11 or later; from 8.0.16 MySQL also enforces the `JSON_VALID` check of the project
   configuration column; tested with 8.0 and 8.4)
 - If no database is available for import:
@@ -30,6 +31,32 @@
 - If a database is available, import it 
 - Start the server on localhost with: `python3 manage.py runserver`
 - Navigate to: `http://localhost:8000/editor/`
+
+### Accounts and Passwords
+- Passwords are generated and sent by e-mail, as in FW Profile Editor; administrators no longer pass them on:
+  - self-registration at `/editor/register/` (name and e-mail address) when the config key
+    `"REGISTRATION_OPEN": true` is set (default `false`: the index page keeps the "request access" link);
+  - an account added in `/pnpAdmin/` (no password field: the password is e-mailed to the new account);
+  - the admin action "Send new password" in the list of users.
+- Users log in with their username or their e-mail address (the address must therefore be unique; the admin
+  forms and the registration enforce this). Lost passwords: link "lost password?" on the index page.
+- SMTP server: config key `EMAIL`, **required** (the editor does not start without it), for example (the
+  domain mail is hosted at IONOS):
+  ```json
+  "EMAIL": {"HOST": "smtp.ionos.de", "PORT": 587, "USE_TLS": true,
+            "HOST_USER": "noreply@pnp-software.com", "HOST_PASSWORD": "<mailbox password>",
+            "DEFAULT_FROM_EMAIL": "Cordet FW Editor <noreply@pnp-software.com>",
+            "REPLY_TO": "pnp-software@pnp-software.com",
+            "ADMINS": [["PnP Admin", "pnp-software@pnp-software.com"]]}
+  ```
+  Optional: `SERVER_EMAIL` (sender of error reports, default `DEFAULT_FROM_EMAIL`), `TIMEOUT` (seconds,
+  default 10), `USE_SSL` (port 465) instead of `USE_TLS`. Test with
+  `python3 manage.py sendtestemail <address> --admins`. Never send without `EMAIL` from the server itself: the
+  SPF record of the domain only allows the mail provider.
+- When an e-mail cannot be sent, nothing is lost silently: registration creates no account, "Send new password"
+  keeps the old password, and the page says so. The log names the recipient, never the content.
+- Registration and password reset e-mails are limited per hour (10 per client IP, password reset also 3 per
+  address); the counters are files in `<TEMP_DIR>/cordetfw_ratelimit`.
 
 ### Implementation Notes
 - STATICFILES_DIRS in `settings.py` contains an absolute path!
@@ -109,9 +136,9 @@ Django provides a [deployment checklist](https://docs.djangoproject.com/en/5.2/h
 * `SECRET_KEY` is loaded from configuration file
 * `DEBUG` is loaded from configuration file but should be disabled
 * `ALLOWED_HOSTS` is loaded from configuration file
-* `CACHES` *not relevant for us?*
+* `CACHES`: in-memory default cache; rate-limit counters on disk (`<TEMP_DIR>/cordetfw_ratelimit`)
 * `DATABASE` password is loaded from configuration file
-* `EMAIL_BACKEND` *not relevant for us?*
+* `EMAIL_BACKEND`: SMTP server from the required config key `EMAIL` (see "Accounts and Passwords")
 * `STATIC_ROOT` and `STATIC_URL` is set
 * `MEDIA_ROOT` and `MEDIA_URL` *no uploaded files*
 * https enabled in apache2

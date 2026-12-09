@@ -15,7 +15,8 @@ import datetime
 from django.contrib.messages import constants as messages
 import json
 
-from .config_helpers import check_secret_key, parse_axes_lockout_parameters, parse_session_cookie_age
+from .config_helpers import (check_secret_key, parse_axes_lockout_parameters, parse_email_settings,
+                             parse_registration_open, parse_session_cookie_age)
 
 with open(os.environ.get('CORDETFW_CONFIG_PATH', '/etc/dj_cordetfw_config.json')) as config_file:
     config = json.load(config_file)
@@ -43,6 +44,22 @@ CSRF_TRUSTED_ORIGINS = config.get('CSRF_TRUSTED_ORIGINS', [])
 # Directory for the temporary files of project exports and imports: a server setting, never part of the
 # project configuration. Optional config key; default /tmp.
 TEMP_DIR = config.get('TEMP_DIR', '/tmp')
+
+# E-mail (generated passwords, password reset, error reports to ADMINS). Required config key EMAIL = the SMTP
+# server. Sets EMAIL_BACKEND, EMAIL_*, DEFAULT_FROM_EMAIL, SERVER_EMAIL, ADMINS and EMAIL_REPLY_TO (ours:
+# Reply-To of the password e-mails).
+globals().update(parse_email_settings(config))
+
+# Optional config key REGISTRATION_OPEN: anyone can create an account at /editor/register/. Absent = false.
+REGISTRATION_OPEN = parse_registration_open(config)
+
+CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    # Hourly limits of registrations and password reset e-mails (editor/ratelimit.py). On disk so that all
+    # mod_wsgi processes share the counters.
+    'ratelimit': {'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+                  'LOCATION': os.path.join(TEMP_DIR, 'cordetfw_ratelimit')},
+}
 
 INTERNAL_IPS = [
     "127.0.0.1",
@@ -92,10 +109,15 @@ AUTHENTICATION_BACKENDS = [
     # axes should be first
     'axes.backends.AxesBackend',
 
+    # Login with the e-mail address as well as with the username. ModelBackend stays: it handles the
+    # username and keeps sessions valid that were created with it (they store its path).
+    'editor.auth_backends.EmailBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
 
 AXES_COOLOFF_TIME = datetime.timedelta(minutes = 3)
+# Count 'Alice@Example.com' and 'alice@example.com' (and username variants) as one login name.
+AXES_USERNAME_CALLABLE = 'editor.auth_backends.axes_username'
 AXES_LOCKOUT_TEMPLATE = '../templates/lockout.html'
 
 # Optional config key AXES_LOCKOUT_PARAMETERS. Absent = axes default (lock by client IP only).

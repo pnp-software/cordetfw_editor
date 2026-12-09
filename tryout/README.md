@@ -29,6 +29,13 @@ What it does:
 ## Access
 Cordet FW Editor is accessible on http://localhost:7000/editor with user `admin` and password `admin`.
 
+## E-mails
+The editor e-mails generated passwords and password reset links. The tryout has no SMTP server: its
+`EMAIL` key in `dj_cordetfw_config.json` points at `localhost:25`, so sending fails with an error message
+(the account is not created, or the password stays unchanged). To try registration, put a real mailbox
+into the `EMAIL` key of a local, uncommitted copy of the config (see the README, "Accounts and Passwords")
+and add `"REGISTRATION_OPEN": true`.
+
 ## Stop
 ```sh
 cd ./tryout

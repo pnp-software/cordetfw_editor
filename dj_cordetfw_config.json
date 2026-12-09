@@ -14,5 +14,7 @@
 	"ALLOWED_HOSTS": ["localhost"],
 	"MEDIA_ROOT": "/tmp/cordet_22/temp",
 	"LOG_FILE": "/tmp/cordet_22/temp/editor.log",
-	"BASE_URL": "/editor"
+	"BASE_URL": "/editor",
+	"EMAIL": {"HOST": "localhost", "PORT": 25,
+	          "DEFAULT_FROM_EMAIL": "Cordet FW Editor <noreply@localhost>"}
 }
