@@ -29,6 +29,9 @@ REQUIRED_LINKS = {
     'DataItem': {'p_link': 'DataItemType'},
     'EnumValue': {'s_link': 'EnumType'},
 }
+# Links of the parent items (category, link) -> {link of the parent: category of its target}.
+# The parent packet of a derived packet must have a discriminant (an enumerated type).
+PARENT_LINKS = {('DerPacket', 's_link'): {'s_link': 'EnumType'}}
 # Categories whose link choices only exist when the parent items are passed in the query string.
 PARENT_PARAM_CATS = ('TracLink',)
 
@@ -184,5 +187,7 @@ class World:
         """Create (via the ORM) the link targets needed to add an item of category cat."""
         parents = {}
         for link, target_cat in REQUIRED_LINKS.get(cat, {}).items():
-            parents[link] = make_item(self.project, target_cat, 'ParDom', 'Par_' + link)
+            links = {parent_link: make_item(self.project, parent_target, 'ParDom', 'Par_%s_%s' % (link, parent_link))
+                     for parent_link, parent_target in PARENT_LINKS.get((cat, link), {}).items()}
+            parents[link] = make_item(self.project, target_cat, 'ParDom', 'Par_' + link, **links)
         return parents

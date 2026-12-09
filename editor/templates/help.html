@@ -1143,12 +1143,36 @@
         </ul>
         Without a rule the link offers no choices</li>
     <li><code>validators</code>: The category-specific checks on the data entered through the editing form,
-        chosen by name from the checks the editor supports, with their parameters.
-        The editor supports <code>link_conditional_reference</code>: if link <code>link</code> of the item points
+        chosen by name from the checks the editor supports, with their parameters (<code>message</code> is the
+        error text). The editor supports:
+        <ul>
+        <li><code>link_conditional_reference</code>: if link <code>link</code> of the item points
         to an item of category <code>when_link_cat</code>, attribute <code>field</code> must be a reference to an
         item of category <code>ref_cat</code> whose link <code>ref_link</code> points to that same item (in the
         default configuration: the value of a data item of an enumerated type must be one of the values of that
         type)</li>
+        <li><code>kind_excludes_link_cat</code>: an item whose attribute <code>attr</code> is <code>value</code>
+        cannot have link <code>link</code> pointing to an item of category <code>link_cat</code> (default
+        configuration: a derived packet cannot have a parameter with role 'Discriminant')</li>
+        <li><code>link_requires_target_link</code>: the item which link <code>link</code> points to must have its
+        link <code>target_link</code> set (default configuration: a derived packet must have a parent with a
+        discriminant)</li>
+        <li><code>kind_links_agree</code>: if attribute <code>attr</code> of the item is <code>value</code> and link
+        <code>link</code> points to an item of category <code>link_cat</code> whose link <code>link_field</code> is
+        set, link <code>other_link</code> must point to an item whose link <code>other_field</code> points to the
+        same item (default configuration: the type of the parameter acting as discriminant of a packet is the
+        discriminant of the packet)</li>
+        <li><code>referrers_satisfy</code>: the items of category <code>referrer_cat</code> whose link
+        <code>referrer_link</code> points to the item must satisfy their check <code>validator</code>
+        (<code>kind_excludes_link_cat</code>, <code>link_requires_target_link</code> or
+        <code>kind_links_agree</code>) with the new data of the item; the message names those items (default
+        configuration: a packet with derived packets must have a discriminant, and changing the discriminant of a
+        packet or the type of a data item must keep the type of the discriminant parameters)</li>
+        </ul>
+        The last four checks also apply to the plain import (a violation is a warning, the item is imported) and to
+        Find &amp; Replace (a replacement which creates a violation is refused). They never block a deletion or a
+        split, and a violation which the stored item already has does not block its editing: the item is saved
+        and a warning is shown</li>
     <li><code>access_from_index</code>: 'Project', 'Application' or 'None', depending on whether,
         in the editor index page, the category is accessible from a project, from an
         application or not at all</li>

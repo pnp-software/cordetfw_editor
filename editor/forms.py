@@ -6,9 +6,10 @@ from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Submit, Button
-from .utilities import get_user_choices, get_p_kind_choices, get_s_kind_choices
+from .utilities import get_user_choices, get_p_kind_choices, get_s_kind_choices, get_hidden_fields
 from editor.convert import get_pattern_edit, pattern_db, convert_edit_to_db
 from editor.models import Application, ValSet, Project, SpecItem
+from editor.cat_validators import ERROR, WARNING, ItemCheck, ItemValues
 from editor.configs import get_p_link_choices, get_s_link_choices, do_cat_specific_checks
 from editor.project_config import get_project_config, new_project_config
 from editor import ext_cats
@@ -196,6 +197,7 @@ class SpecItemForm(forms.Form):
         config = self.config
         self.request = request
         self.item_id = item_id
+        self.rule_warnings = []     # set by clean(): rule violations the stored item already has (shown by the view)
         if mode == 'del':
             self.fields['submit'].label = 'Delete'
         else:
@@ -401,10 +403,25 @@ class SpecItemForm(forms.Form):
                      domain=cd['domain'], name=cd['name'], val_set_id=cd['val_set']).exists():
                 raise forms.ValidationError('Split Error: ValSet is already in use for this domain:name')
         
-        # Perform category-specific checks
-        check_msg = do_cat_specific_checks(self, self.project_config)
-        if check_msg != '':
-            raise forms.ValidationError(check_msg)
+        # Perform category-specific checks (the validators of the category). Errors reject the item; warnings are
+        # rule violations which the stored item already has: the item is saved and the view shows them
+        findings = do_cat_specific_checks(self.item_check())
+        check_errors = [finding.message for finding in findings if finding.severity == ERROR]
+        if check_errors:
+            raise forms.ValidationError(check_errors)
+        self.rule_warnings = [finding.message for finding in findings if finding.severity == WARNING]
  
         return cd
+
+    def item_check(self):
+        """
+        The save which the view makes with the cleaned data, for the category validators. The values are those the
+        view stores: the attributes of the form; the fields the category does not show keep the values of the
+        source item (edit, copy, split) or are empty (add). Only an edit changes a stored item.
+        """
+        source = SpecItem.objects.get(id=self.item_id) if self.item_id is not None else SpecItem()
+        hidden = get_hidden_fields(self.project_config, self.cat)
+        changes = {field: value for field, value in self.cleaned_data.items() if field not in hidden}
+        return ItemCheck(self.project_config, self.project, self.cat, self.mode, ItemValues(source, changes),
+                         source if self.mode == 'edit' else None)
  

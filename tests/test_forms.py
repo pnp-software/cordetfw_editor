@@ -15,6 +15,7 @@ from django.test import RequestFactory
 from django.contrib.messages.storage.cookie import CookieStorage
 
 from editor import ext_cats
+from editor.cat_validators import ItemCheck
 from editor.configs import do_cat_specific_checks, get_p_link_choices, get_s_link_choices
 from editor.forms import (validate_identifier, identifier_error, ProjectForm, ApplicationForm,
                           ValSetForm, ReleaseForm, FindReplaceForm, SpecItemForm, CatPicker)
@@ -1118,21 +1119,21 @@ def test_dataitem_non_enum_type_has_no_value_constraint(world, dt):
 
 
 def test_do_cat_specific_checks_other_cats_return_empty(world):
-    stub = SimpleNamespace(cat='EnumType', cleaned_data={})
-    assert do_cat_specific_checks(stub, template_config()) == ''
+    check = ItemCheck(template_config(), world['project'], 'EnumType', 'add', {})
+    assert do_cat_specific_checks(check) == []
 
 
 def test_do_cat_specific_checks_dataitem_without_p_link_is_ignored():
     # FIXED: dataitem-no-plink (was: AttributeError for p_link None; the form's required-field check
     # reports a missing p_link, so there is nothing to check here)
-    stub = SimpleNamespace(cat='DataItem', cleaned_data={'p_link': None, 'value': ''})
-    assert do_cat_specific_checks(stub, template_config()) == ''
+    check = ItemCheck(template_config(), None, 'DataItem', 'add', {'p_link': None, 'value': ''})
+    assert do_cat_specific_checks(check) == []
 
 
 def test_do_cat_specific_checks_dataitem_missing_p_link_key():
     # FIXED: dataitem-no-plink (was: KeyError)
-    stub = SimpleNamespace(cat='DataItem', cleaned_data={'value': ''})
-    assert do_cat_specific_checks(stub, template_config()) == ''
+    check = ItemCheck(template_config(), None, 'DataItem', 'add', {'value': ''})
+    assert do_cat_specific_checks(check) == []
 
 
 def test_dataitem_without_p_link_is_rejected_by_required(world):
