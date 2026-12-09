@@ -27,6 +27,7 @@ pytestmark = pytest.mark.django_db
 
 IDENT_ERR = 'Error: Only alphanumeric characters, underscores and dashes allowed; dots must be internal'
 ENUM_ERR = 'Data item value must be a reference to an enumerated value of the item type'
+XHR = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
 
 
 class World:
@@ -57,6 +58,10 @@ def w(client):
 
 def url(w, view, item, app=0):
     return '/editor/%s/%d/%d/%d/Sel_All/0/%s' % (item.cat, w.project.id, app, item.id, view)
+
+
+def list_url(w, cat, app=0):
+    return '/editor/%s/%d/%d/%d/Sel_All/0/list_spec_items' % (cat, w.project.id, app, w.default.id)
 
 
 def import_url(w, cat):
@@ -418,6 +423,63 @@ def test_csv_data_item_enum_violation_is_imported_with_warning(client, w):
     assert SpecItem.objects.get(name='NewMode').value == '5'
 
 
+# ===================================================================== Find & Replace
+@pytest.fixture
+def pars(w, packet):
+    return [make_spec_item(w.project, 'PacketPar', 'Pk', name, status='CNF', p_link=packet, s_link=w.max_speed,
+                           p_kind=kind, n1=n) for n, (name, kind) in enumerate([('par1', 'HK'), ('par2', 'PCK')])]
+
+
+def find_replace(client, w, cat, field, find, replace):
+    return client.post(list_url(w, cat), {'field': field, 'find': find, 'replace': replace}, **XHR)
+
+
+def test_find_replace_kind_to_a_value_which_is_not_a_choice_is_refused(client, w, pars):
+    response = find_replace(client, w, 'PacketPar', 'p_kind', 'HK', 'XYZ')
+    assert response.status_code == 400
+    assert response.json() == {'errors': {'__all__': [{
+        'message': "Error: Role 'XYZ' is not one of the choices: DISC, HK, PCK (item Pk:par1)", 'code': ''}]}}
+    assert [stored(p).p_kind for p in pars] == ['HK', 'PCK']
+
+
+def test_find_replace_kind_to_a_choice(client, w, pars):
+    response = find_replace(client, w, 'PacketPar', 'p_kind', 'HK', 'DISC')
+    assert response.json() == {'updated_count': 1}
+    assert stored(pars[0]).p_kind == 'DISC'
+
+
+def test_find_replace_corrects_a_stored_kind(client, w, pars):
+    SpecItem.objects.filter(id=pars[0].id).update(p_kind='HKX')
+    response = find_replace(client, w, 'PacketPar', 'p_kind', 'HKX', 'HK')
+    assert response.json() == {'updated_count': 1}
+    assert stored(pars[0]).p_kind == 'HK'
+
+
+def test_find_replace_in_other_fields_of_items_with_stored_violations(client, w, pars):
+    SpecItem.objects.filter(id=pars[0].id).update(p_kind='XYZ')
+    response = find_replace(client, w, 'PacketPar', 'title', 'Title', 'Heading')
+    assert response.json() == {'updated_count': 2}
+    response = find_replace(client, w, 'DataItemType', 'title', 'Legacy', 'Old')
+    assert response.json() == {'updated_count': 1}
+
+
+def test_find_replace_of_an_invalid_name_into_another_invalid_name_is_refused(client, w):
+    response = find_replace(client, w, 'DataItemType', 'name', 'Name', 'Nom')
+    assert response.status_code == 400
+    assert response.json()['errors']['__all__'][0]['message'] == IDENT_ERR + ' (item Types:Legacy:Name)'
+    response = find_replace(client, w, 'DataItemType', 'name', ':', '_')
+    assert response.json() == {'updated_count': 1}
+    assert stored(w.legacy).name == 'Legacy_Name'
+
+
+def test_find_replace_data_item_value_into_invalid_enum_value_is_refused(client, w):
+    w.cur_mode.value = '#iref:%d' % w.on.id
+    w.cur_mode.save()
+    response = find_replace(client, w, 'DataItem', 'value', '#iref:%d' % w.on.id, '7')
+    assert response.status_code == 400
+    assert response.json()['errors']['__all__'][0]['message'] == ENUM_ERR + ' (item Ctrl:CurMode)'
+
+
 # ====================================================================== FW Profile
 SVG = '<svg xmlns="http://www.w3.org/2000/svg"><desc>%s</desc></svg>'
 
@@ -449,6 +511,17 @@ def test_add_model_with_invalid_name_is_accepted_with_warning(client, w):
     assert response.status_code == 302
     item = SpecItem.objects.get(cat='Model')
     assert (item.domain, item.name, item.n3) == ('Dom', 'Bad:Model', 77)
+    assert msgs(response) == [('alert-warning', FW_WARNING)]
+
+
+def test_refresh_model_with_invalid_name_is_accepted_with_warning(client, w):
+    app = make_application(w.project, 'App', cats='Model')
+    item = make_spec_item(w.project, 'Model', 'Dom', 'Good', application=app, n3=77, value=SVG % 'old',
+                          p_kind='SM', status='NEW')
+    with fake_fw_profile([diagram_row('Bad:Model')]):
+        response = client.post(url(w, 'refresh_spec_item', item, app=app.id))
+    assert response.status_code == 302
+    assert stored(item).name == 'Bad:Model'
     assert msgs(response) == [('alert-warning', FW_WARNING)]
 
 

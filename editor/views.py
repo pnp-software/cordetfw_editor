@@ -34,7 +34,8 @@ from django.urls import reverse
 from editor.configs import configs
 from editor.models import Project, ProjectUser, Application, Release, ValSet, SpecItem
 from editor.forms import ApplicationForm, ProjectForm, ValSetForm, ReleaseForm, SpecItemForm, FindReplaceForm
-from editor.item_checks import validate_identifier, item_values, value_warnings, INT_MIN, INT_MAX
+from editor.item_checks import validate_identifier, item_values, value_warnings, replaced_value_error, \
+                               INT_MIN, INT_MAX
 from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains, do_application_release, do_project_release, \
                              get_previous_list, spec_item_to_edit, spec_item_to_latex, \
                              spec_item_to_export, export_to_spec_item, get_expand_items, \
@@ -104,6 +105,10 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
         if configs['cats'][item.cat]['attrs'].get(field, {}).get('kind') in ('ref_text', 'eval_ref'):
             new_value = neutralise_foreign_irefs(item.project, new_value, removed)   # iref-cross-project-disclosure
         model_field.clean(new_value, item)
+        # GitHub #13: a value which the replacement makes invalid is refused (a stored violation is not)
+        error = replaced_value_error(item, field, new_value)
+        if error is not None:
+            raise ValidationError(error + ' (item ' + item.domain + ':' + item.name + ')')
         updates.append((item, new_value))
 
     if field in ('domain', 'name'):
@@ -854,6 +859,10 @@ def refresh_spec_item(request, cat, project_id, application_id, item_id, sel_val
         spec_item.updated_at = datetime.now(tz=get_current_timezone())
         spec_item.owner = get_user(request)
         spec_item.save()
+        # GitHub #13: the FW Profile attributes are taken as they are; a broken rule (e.g. a name which is
+        # not an identifier) is reported as a warning
+        for text in value_warnings(cat, project, spec_item.application, item_values(spec_item, REFRESHED_ATTRS)):
+            messages.warning(request, text)
     elif refresh_outcome in ('NOT_FOUND', 'INVALID'):
         pass        # ext_model_refresh has issued the (informative) message; the item is unchanged
     elif refresh_outcome == 'NO_CHANGE':

@@ -166,3 +166,16 @@ def value_warnings(cat, project, application, values):
     """ All violations as warning texts: for values which are accepted as they are (CSV import, FW Profile refresh) """
     return check_item_values(cat, project, application, values, stored=values)[1]
 
+
+def replaced_value_error(spec_item, field, new_value):
+    """
+    Find & Replace: the error text if new_value of the field breaks a rule, else None. Violations in the
+    other (unchanged) attributes do not count. Only the attributes of the rules which read the field are loaded.
+    """
+    attrs = {attr for rule_attrs, check in _rules(spec_item.cat) if field in rule_attrs for attr in rule_attrs}
+    if not attrs:
+        return None
+    stored = item_values(spec_item, attrs)
+    errors, warnings = check_item_values(spec_item.cat, spec_item.project, spec_item.application,
+                                         dict(stored, **{field: new_value}), stored, warn_stored=False)
+    return errors[0][1] if errors else None
