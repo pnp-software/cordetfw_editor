@@ -266,11 +266,16 @@ class SpecItemForm(forms.Form):
         return cs_s_data
                     
     def stored_values(self):
-        """ The values of the stored item in edit and split mode; None for a new item (add, copy) """
+        """ The values of the stored item in edit and split mode; None for a new item (add, copy). A disabled link
+            is set by the editor, not by the user (a split instance gets the links of its original): it counts as
+            stored """
         if (self.mode not in ('edit', 'split')) or (self.item_id is None):
             return None
         if self._stored is None:
             self._stored = item_values(SpecItem.objects.get(id=self.item_id), self.config['attrs'])
+            for link in ('p_link', 's_link'):
+                if (link in self._stored) and self.fields[link].disabled and (link in self.cleaned_data):
+                    self._stored[link] = self.cleaned_data[link]
         return self._stored
 
     def check_values(self, values):

@@ -227,6 +227,17 @@ def test_split_data_item_with_a_new_invalid_enum_value_is_an_error(client, w):
     assert not SpecItem.objects.filter(val_set=w.flight).exists()
 
 
+def test_edit_title_of_legacy_split_instance_with_invalid_enum_value_is_saved_with_warning(client, w):
+    # a legacy split instance has its original in p_link; the form gives it the Type of the original
+    inst = make_spec_item(w.project, 'DataItem', 'Ctrl', 'CurMode', status='CNF', p_link=w.cur_mode, value='7',
+                          p_kind='VAR', val_set=w.flight)
+    response = edit(client, w, inst, title='Current mode')
+    assert response.status_code == 302
+    item = stored(inst)
+    assert (item.title, item.value, item.p_link) == ('Current mode', '7', w.mode)
+    assert msgs(response) == [('alert-warning', ENUM_ERR + '; please correct the value')]
+
+
 def test_add_data_item_with_invalid_enum_value_is_an_error(client, w):
     response = client.post('/editor/DataItem/%d/0/Sel_All/0/add_spec_item' % w.project.id, {
         'domain': 'Ctrl', 'name': 'NewMode', 'title': 't', 'value': '5', 'p_link': w.mode.id, 'p_kind': 'VAR'})
