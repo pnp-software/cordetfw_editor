@@ -205,11 +205,38 @@
                 {% endif %}
             </div>
         </div>
-        <!-- import -->{% if sel_rel_id == 0 %}
+        <!-- Modal for import -->{% if sel_rel_id == 0 %}
         <a class="nav-link bi-cloud-upload"
-           href="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}">
+           href="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}"
+           data-bs-toggle="modal" data-bs-target="#importModal">
             Import
-        </a>{% endif %}
+        </a>
+        <div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="importModalLabel">
+                            Upload CSV File</h5>
+                    </div>
+                    <form method="post" enctype="multipart/form-data"
+                          action="{% url 'import_spec_items' cat project.id application_id val_set.id sel_val %}">
+                        <div class="modal-body">
+                            {% csrf_token %}
+                            <label for="importFile" class="form-label">File</label>
+                            <input type="file" class="form-control" id="importFile" name="upload_file"
+                                   accept=".csv,text/csv" aria-describedby="importFileHelp" required>
+                            <div id="importFileHelp" class="form-text">
+                                The CSV file must have the same columns as the plain export of this category.
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-primary">Upload</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>{% endif %}
         <!-- display format -->
         <div class="btn-group ms-auto me-3" role="group" aria-label="view control">
             <a class="btn
@@ -384,7 +411,7 @@
             {% if item.id == expand_id %} <!-- Display expansion items for the current item  -->
             {% for expand_item in expand_items %}
             <tr class="table-secondary">
-                <td>{{expand_item.domain}}</td>
+                {% if expand_in_columns %}<td>{{expand_item.domain}}</td>
                 <td>
                     <a href="{% url 'list_spec_items' expand_item.cat project.id application_id val_set.id expand_item.domain sel_rel_id %}#{{expand_item.domain}}:{{expand_item.name}}"
                        title="{{expand_item|filter_expand_tip|linebreaksbr}}">
@@ -393,7 +420,15 @@
                 </td>
                 <td colspan="{{n_pad_fields|length}}">{{expand_item|get_short_desc}}</td>
                 <td></td>
-                <!-- The edit/copy/delete/split buttons  -->
+                {% else %}<!-- The display list has no Domain and Name columns: one cell spans it  -->
+                <td colspan="{{disp_list|length}}">
+                    <a href="{% url 'list_spec_items' expand_item.cat project.id application_id val_set.id expand_item.domain sel_rel_id %}#{{expand_item.domain}}:{{expand_item.name}}"
+                       title="{{expand_item|filter_expand_tip|linebreaksbr}}">
+                        {{expand_item.domain}}:{{expand_item.name}}
+                    </a>
+                    {{expand_item|get_short_desc}}
+                </td>
+                {% endif %}<!-- The edit/copy/delete/split buttons  -->
                 <td>
                     <nobr class="float-end">
                     {% if expand_link == 'p_link' and sel_rel_id == 0 %}

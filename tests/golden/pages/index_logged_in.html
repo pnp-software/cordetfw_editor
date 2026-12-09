@@ -76,10 +76,36 @@
             add project
         </a>
         <a class="nav-link bi-cloud-upload"
-           href="/editor/import_project">
+           href="/editor/import_project"
+           data-bs-toggle="modal" data-bs-target="#importProjectModal">
             import project
         </a>
     </nav>
+    <div class="modal fade" id="importProjectModal" tabindex="-1" aria-labelledby="importProjectModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="importProjectModalLabel">
+                        Upload Zip File</h5>
+                </div>
+                <form method="post" enctype="multipart/form-data" action="/editor/import_project">
+                    <div class="modal-body">
+                        <input type="hidden" name="csrfmiddlewaretoken" value="CSRF">
+                        <label for="importProjectFile" class="form-label">File</label>
+                        <input type="file" class="form-control" id="importProjectFile" name="upload_file"
+                               accept=".zip,application/zip" aria-describedby="importProjectFileHelp" required>
+                        <div id="importProjectFileHelp" class="form-text">
+                            The ZIP file must come from a project export.
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-primary">Upload</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 </div>
 
 
@@ -138,6 +164,16 @@
                                 
                                 <li>
                                     <a class="dropdown-item"
+                                       href="/editor/DataItem/1/0/1/Sel_All/0/list_spec_items?disp=disp_def"
+                                       title="Manage Data Items">
+                                        Data Item
+                                    </a>
+                                </li>
+                                
+                                
+                                
+                                <li>
+                                    <a class="dropdown-item"
                                        href="/editor/DataItemType/1/0/1/Sel_All/0/list_spec_items?disp=disp_def"
                                        title="Manage Data Item Types">
                                         Data Item Type
@@ -157,16 +193,6 @@
                                 
                                 
                                 
-                                
-                                
-                                
-                                <li>
-                                    <a class="dropdown-item"
-                                       href="/editor/DataItem/1/0/1/Sel_All/0/list_spec_items?disp=disp_def"
-                                       title="Manage Data Items">
-                                        Data Item
-                                    </a>
-                                </li>
                                 
                                 
                             </ul>
@@ -225,10 +251,14 @@
                                     
                                     
                                     <a class="dropdown-item"
-                                       href="/editor/InfoItem/1/1/1/Sel_All/0/list_spec_items?disp=disp_def"
-                                       title="Manage Info Items">
-                                        Info Item
+                                       href="/editor/Model/1/1/1/Sel_All/0/list_spec_items?disp=disp_def"
+                                       title="Manage Behavioural Models">
+                                        Behavioural Model
                                     </a>
+                                    
+                                    
+                                    
+                                    
                                     
                                     
                                     
@@ -239,14 +269,10 @@
                                     
                                     
                                     <a class="dropdown-item"
-                                       href="/editor/Model/1/1/1/Sel_All/0/list_spec_items?disp=disp_def"
-                                       title="Manage Behavioural Models">
-                                        Behavioural Model
+                                       href="/editor/InfoItem/1/1/1/Sel_All/0/list_spec_items?disp=disp_def"
+                                       title="Manage Info Items">
+                                        Info Item
                                     </a>
-                                    
-                                    
-                                    
-                                    
                                     
                                     
                                     

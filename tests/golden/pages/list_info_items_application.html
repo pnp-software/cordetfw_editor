@@ -57,13 +57,13 @@
                                 </a> </li>
                                 
                                 <li><a class="dropdown-item"
-                                       href="/editor/EnumType/1/0/1/Sel_All/0/list_spec_items?disp=disp_def">
-                                    Proj / Enumerated Type
+                                       href="/editor/DataItemType/1/0/1/Sel_All/0/list_spec_items?disp=disp_def">
+                                    Proj / Data Item Type
                                 </a> </li>
                                 
                                 <li><a class="dropdown-item"
-                                       href="/editor/DataItemType/1/0/1/Sel_All/0/list_spec_items?disp=disp_def">
-                                    Proj / Data Item Type
+                                       href="/editor/EnumType/1/0/1/Sel_All/0/list_spec_items?disp=disp_def">
+                                    Proj / Enumerated Type
                                 </a> </li>
                                 
                             </ul>
@@ -333,11 +333,38 @@
                 
             </div>
         </div>
-        <!-- import -->
+        <!-- Modal for import -->
         <a class="nav-link bi-cloud-upload"
-           href="/editor/InfoItem/1/1/1/Sel_All/import_spec_items">
+           href="/editor/InfoItem/1/1/1/Sel_All/import_spec_items"
+           data-bs-toggle="modal" data-bs-target="#importModal">
             Import
         </a>
+        <div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="importModalLabel">
+                            Upload CSV File</h5>
+                    </div>
+                    <form method="post" enctype="multipart/form-data"
+                          action="/editor/InfoItem/1/1/1/Sel_All/import_spec_items">
+                        <div class="modal-body">
+                            <input type="hidden" name="csrfmiddlewaretoken" value="CSRF">
+                            <label for="importFile" class="form-label">File</label>
+                            <input type="file" class="form-control" id="importFile" name="upload_file"
+                                   accept=".csv,text/csv" aria-describedby="importFileHelp" required>
+                            <div id="importFileHelp" class="form-text">
+                                The CSV file must have the same columns as the plain export of this category.
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-primary">Upload</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
         <!-- display format -->
         <div class="btn-group ms-auto me-3" role="group" aria-label="view control">
             <a class="btn

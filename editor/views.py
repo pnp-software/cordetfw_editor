@@ -42,7 +42,7 @@ from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains
                              del_release, list_trac_items_for_latex, make_obs_spec_item_copy, \
                              mark_spec_item_aliases_as_del, create_and_init_spec_item, \
                              remove_spec_item, update_dom_name_in_val_set, remove_spec_item_aliases, \
-                             get_spec_item_query
+                             get_spec_item_query, get_spec_item_aliases
 from editor.imports import import_project_tables, extract_project_zip, IMPORT_MAX_UPLOAD_BYTES
 from editor.resources import ProjectResource, ApplicationResource, ProjectUserResource, \
                              ValSetResource, SpecItemResource, ReleaseResource
@@ -65,6 +65,25 @@ base_url = config['BASE_URL']
 logger = logging.getLogger(__name__)
 
 
+def check_dom_name_unique(project_id, val_set_id, renames, val_set_name=None):
+    """
+    Raise a ValidationError if two active spec_items of the ValSet have the same domain:name once
+    renames ({spec_item id: (domain, name)}) are applied. The active spec_items are locked.
+    """
+    identifiers = set()
+    active_items = SpecItem.objects.select_for_update().filter(
+        project_id=project_id, val_set_id=val_set_id
+    ).exclude(status='DEL').exclude(status='OBS').values_list('id', 'domain', 'name')
+    for item_id, domain, name in active_items:
+        identifier = renames.get(item_id, (domain, name))
+        if identifier in identifiers:
+            msg = "Error: Name '%s' already exists in domain '%s'" % (identifier[1], identifier[0])
+            if val_set_name is not None:
+                msg += " in ValSet '%s'" % val_set_name
+            raise ValidationError(msg)
+        identifiers.add(identifier)
+
+
 def get_find_replace_updates(items, project_id, val_set_id, field, find_string, replace_string, removed=None):
     updates = []
     model_field = SpecItem._meta.get_field(field)
@@ -73,6 +92,9 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
             'Error: Find and replace values must be different'
         )
     if field in ('domain', 'name'):
+        # issue #94: split instances keep the domain:name of their original in the Default ValSet
+        if ValSet.objects.get(id=val_set_id).name != 'Default':
+            raise ValidationError('Error: Domain and name can only be replaced in the Default ValSet')
         validate_identifier(replace_string)
     for item in items:
         old_value = getattr(item, field)
@@ -85,22 +107,15 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
         updates.append((item, new_value))
 
     if field in ('domain', 'name'):
-        replacements = {item.id: new_value for item, new_value in updates}
-        identifiers = {}
-        active_items = SpecItem.objects.select_for_update().filter(
-            project_id=project_id, val_set_id=val_set_id
-        ).exclude(status='DEL').exclude(status='OBS').values('id', 'domain', 'name')
-        for active_item in active_items:
-            if active_item['id'] in replacements:
-                active_item[field] = replacements[active_item['id']]
-            identifier = (active_item['domain'], active_item['name'])
-            if identifier in identifiers:
-                raise ValidationError(
-                    "Error: Name '%s' already exists in domain '%s'" % (
-                        active_item['name'], active_item['domain']
-                    )
-                )
-            identifiers[identifier] = active_item['id']
+        renames = {}
+        alias_renames = {}      # ValSet -> renames of the split instances which update_dom_name_in_val_set changes
+        for item, new_value in updates:
+            renames[item.id] = (new_value, item.name) if field == 'domain' else (item.domain, new_value)
+            for alias in get_spec_item_aliases(item):
+                alias_renames.setdefault(alias.val_set, {})[alias.id] = renames[item.id]
+        check_dom_name_unique(project_id, val_set_id, renames)
+        for alias_val_set, alias_val_set_renames in alias_renames.items():
+            check_dom_name_unique(project_id, alias_val_set.id, alias_val_set_renames, alias_val_set.name)
 
     return updates
 
@@ -123,8 +138,10 @@ def index(request):
         
         # Create iterable holding the names of the categories for this project
         project_cats = list(map(lambda x: x.strip(), project.cats.split(',')))
-        # Create a subset of configs['cats'] holding only the project categories
-        project_configs = {key: value for key, value in configs['cats'].items() if key in project_cats}
+        # Create a subset of configs['cats'] holding only the project categories, in alphabetical
+        # order of their names (order of the "manage item" dropdowns)
+        project_configs = dict(sorted(((key, value) for key, value in configs['cats'].items() if key in project_cats),
+                                      key=lambda cat_config: cat_config[1]['name'].lower()))
         
         listOfProjects.append({'project': project, 
                                'applications': list(applications),
@@ -501,6 +518,11 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     if order_by is not None:
         get_parameter_sting += 'order_by=' + str(order_by) + '&'
     n_pad_fields = range(len(configs['cats'][cat][disp])-3)
+    # The rows of the expand items have a Domain and a Name column only if the display list starts
+    # with them and leaves a column for the short description; otherwise domain:name and the short
+    # description share one cell which spans the display list (issue #81)
+    expand_in_columns = (len(configs['cats'][cat][disp]) >= 4) and \
+        ([disp_item.get('attrs') for disp_item in configs['cats'][cat][disp][:2]] == [['domain'], ['name']])
 
     # Get selected release object and the list of previous releases
     sel_rel = get_release_for_project_or_404(project, application, sel_rel_id)    # Release to be displayed
@@ -527,6 +549,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         drop_down_item['val_set_id'] = default_val_set.id
         drop_down_item['domain_id'] = sel_val
         drop_down_items.append(drop_down_item)
+    drop_down_items.sort(key=lambda item: item['list_as'].lower())
     if application_id == 0:
         breadcrumb['active'] = drop_down_items
     else:
@@ -552,6 +575,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
             drop_down_item['val_set_id'] = default_val_set.id
             drop_down_item['domain_id'] = sel_val
             drop_down_items.append(drop_down_item)
+        drop_down_items.sort(key=lambda item: item['list_as'].lower())
         if application_id == application_item.id:
             breadcrumb['application_name_active'] = application_item.name
             breadcrumb['active'] = drop_down_items
@@ -600,6 +624,8 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
                             update_spec_item.updated_at = datetime.now(tz=get_current_timezone())
                             update_spec_item.owner = get_user(request)
                             update_spec_item.save()
+                            if field_to_search in ('domain', 'name'):     # as in edit_spec_item (issue #94)
+                                update_dom_name_in_val_set(update_spec_item)
                         find_replace_update_count = len(updates)
                     if removed_refs:
                         find_replace_removed_refs = len(removed_refs)
@@ -663,6 +689,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         'expand_items': expand_items,
         'expand_link': expand_link, 
         'n_pad_fields': n_pad_fields, 
+        'expand_in_columns': expand_in_columns,
         'disp': disp,
         'disp_list': configs['cats'][cat][disp], 
         'history': False,

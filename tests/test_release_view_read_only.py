@@ -156,8 +156,8 @@ def test_current_view_still_shows_the_copy_add_and_import_links(client, w):
     resp = client.get(list_url(w))
     assert resp.status_code == 200
     content = resp.content.decode()
-    assert ('href="/editor/DataItem/%d/0/%d/Sel_All/import_spec_items">\n            Import'
-            % (w.project.id, w.dvs.id)) in content
+    # the Import link opens the upload pop-up (issue #4): check its href only
+    assert 'href="/editor/DataItem/%d/0/%d/Sel_All/import_spec_items"' % (w.project.id, w.dvs.id) in content
     assert ('href="/editor/DataItem/%d/0/Sel_All/0/add_spec_item">\n            Add Data Item'
             % w.project.id) in content
     for item in (w.item, w.new_item):
