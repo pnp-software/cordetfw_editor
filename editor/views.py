@@ -28,7 +28,7 @@ from django.core.paginator import Paginator
 from django.http import FileResponse
 from django.utils.timezone import get_current_timezone
 from django.db import transaction
-from django.db.models import Count, OuterRef, ProtectedError, Q, Subquery
+from django.db.models import Count, OuterRef, Prefetch, ProtectedError, Q, Subquery
 from django.urls import reverse
 
 from editor.configs import configs
@@ -128,16 +128,23 @@ def index(request):
                                        Q(project_users__user_id=request.user.id)).distinct()
         else:
             projects = projects.none()
+    projects = projects.select_related('owner', 'release').prefetch_related(
+        Prefetch('applications', queryset=Application.objects.select_related('release').order_by('name')),
+        Prefetch('val_sets', queryset=ValSet.objects.filter(name='Default'), to_attr='default_val_sets'))
+    member_project_ids = set(ProjectUser.objects.filter(user_id=request.user.id).values_list('project_id', flat=True)) \
+        if request.user.is_authenticated else set()
     # number of current items of each project, shown in the confirmation of the deletion (staff only)
     item_counts = dict(SpecItem.objects.exclude(status__in=('DEL', 'OBS')).values('project_id')
                        .annotate(n=Count('id')).values_list('project_id', 'n')) if request.user.is_staff else {}
     listOfProjects = []
     for project in projects:
-        userHasAccess = request.user.is_authenticated and ProjectUser.objects.filter(
-            project_id=project, user_id=request.user.id).exists()
-         
-        applications = project.applications.all().order_by('name') 
-        default_val_set_id = get_default_val_set_id(request, project)
+        userHasAccess = project.id in member_project_ids
+
+        applications = project.applications.all()
+        if len(project.default_val_sets) == 1:
+            default_val_set_id = project.default_val_sets[0].id
+        else:       # missing or ambiguous Default ValSet: the lookup reports it
+            default_val_set_id = get_default_val_set_id(request, project)
         
         # Create iterable holding the names of the categories for this project
         project_cats = list(map(lambda x: x.strip(), project.cats.split(',')))
@@ -542,6 +549,16 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     breadcrumb['rest'] = []
     drop_down_items = []
     project_cats = list(map(str.strip, project.cats.split(',')))
+    # links to the full lists of the child categories (configs.json `expand`); some, e.g. Enumerated Value, are not
+    # in the index menus
+    child_lists = []
+    for link in ('s_link', 'p_link'):
+        child_cat = configs['cats'][cat]['expand'].get(link, 'None')
+        if child_cat == 'None' or child_cat not in project_cats or child_cat in [c['cat'] for c in child_lists]:
+            continue
+        child_application_id = application_id if configs['cats'][child_cat]['level'] == 'application' else 0
+        child_lists.append({'cat': child_cat, 'name': configs['cats'][child_cat]['name'],
+                            'application_id': child_application_id})
     for cat_item in project_cats:
         if (cat_item == cat and application_id == 0) or configs['cats'][cat_item]['access_from_index']['level'] != 'Project':
             continue
@@ -707,6 +724,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         'sel_rel': sel_rel,
         'sel_rel_id': sel_rel_id,
         'releases': releases,
+        'child_lists': child_lists,
         'get_parameter_sting': get_parameter_sting
     }
     return render(request, 'list_spec_items.html', context)    

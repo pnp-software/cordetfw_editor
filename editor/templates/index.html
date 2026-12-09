@@ -48,18 +48,18 @@
 {% if user.is_authenticated %}
 <div class="container accordion" id="projectAccordion">
     {% for item in list_of_projects %}
-    <div class="accordin-item">
-        <h2 class="accordion-header" id="accordionHeading{{item.project.name}}">
+    <div class="accordion-item">
+        <h2 class="accordion-header" id="accordionHeading{{item.project.id}}">
             <button class="accordion-button fs-5 collapsed" type="button"
-                    data-bs-toggle="collapse" data-bs-target="#collapse{{item.project.name}}"
-                    aria-expanded="true" aria-controls="collapse{{item.project.name}}">
+                    data-bs-toggle="collapse" data-bs-target="#collapse{{item.project.id}}"
+                    aria-expanded="true" aria-controls="collapse{{item.project.id}}">
                 <strong class="me-4">{{item.project.release.project_version}}</strong>
                 <strong class="me-4">{{item.project.name}}</strong>
                 {{item.project.desc}}
             </button>
         </h2>
-        <div id="collapse{{item.project.name}}" class="accordion-collapse collapse bg-light"
-             aria-labelledby="heading{{item.project.name}}">
+        <div id="collapse{{item.project.id}}" class="accordion-collapse collapse bg-light"
+             aria-labelledby="accordionHeading{{item.project.id}}">
             <div class="accordion-body">
                 <div class="d-flex flex-row align-items-center">
                     <!-- project details -->
@@ -88,12 +88,12 @@
                         {% if item.user_has_access or request.user == item.project.owner %}
                         <div class="btn-group">
                             <a class="btn btn-outline-primary dropdown-toggle"
-                               href="#" role="button" id="dropdownMenu{{item.project.name}}"
+                               href="#" role="button" id="dropdownMenuProject{{item.project.id}}"
                                data-bs-toggle="dropdown" aria-expanded="false">
                                 manage item
                             </a>
 
-                            <ul class="dropdown-menu" aria-labelledby="dropdownMenu{{item.project.name}}">
+                            <ul class="dropdown-menu" aria-labelledby="dropdownMenuProject{{item.project.id}}">
                                 {% for cat, value in item.project_configs.items %}
                                 {% if value.access_from_index.level == 'Project' %}
                                 <li>
@@ -151,12 +151,12 @@
                             {% if item.user_has_access or request.user == item.project.owner %}
                             <div class="btn-group">
                                 <a class="btn btn-outline-primary dropdown-toggle"
-                                   href="#" role="button" id="dropdownMenu{{application.name}}"
+                                   href="#" role="button" id="dropdownMenuApplication{{application.id}}"
                                    data-bs-toggle="dropdown" aria-expanded="false">
                                     manage item
                                 </a>
 
-                                <ul class="dropdown-menu" aria-labelledby="dropdownMenu{{application.name}}">
+                                <ul class="dropdown-menu" aria-labelledby="dropdownMenuApplication{{application.id}}">
                                     {% for cat, value in item.project_configs.items %}
                                     {% if value.access_from_index.level == 'Application' %}
                                     {% if cat in application.cats %}

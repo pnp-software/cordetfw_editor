@@ -31,17 +31,19 @@ def owner(client):
 
 
 def test_index_project_menu_sorted_by_name(client, owner):
-    make_project(owner, 'Proj', cats='DataItemType,EnumType,EnumValue,DataItem')
+    project = make_project(owner, 'Proj', cats='DataItemType,EnumType,EnumValue,DataItem')
     html = client.get('/editor/').content.decode()
     # EnumValue is not accessible from the index page
-    assert dropdown_names(html, 'dropdownMenuProj') == ['Data Item', 'Data Item Type', 'Enumerated Type']
+    assert dropdown_names(html, 'dropdownMenuProject%d' % project.id) == ['Data Item', 'Data Item Type',
+                                                                          'Enumerated Type']
 
 
 def test_index_application_menu_sorted_by_name(client, owner):
     project = make_project(owner, 'Proj', cats='AdaptPoint,Requirement,InfoItem')
-    make_application(project, 'App', cats='Requirement,InfoItem,AdaptPoint')
+    application = make_application(project, 'App', cats='Requirement,InfoItem,AdaptPoint')
     html = client.get('/editor/').content.decode()
-    assert dropdown_names(html, 'dropdownMenuApp') == ['Adaptation Point', 'Info Item', 'Requirement']
+    assert dropdown_names(html, 'dropdownMenuApplication%d' % application.id) == ['Adaptation Point', 'Info Item',
+                                                                                  'Requirement']
 
 
 def test_list_breadcrumb_menu_sorted_by_name(client, owner):
