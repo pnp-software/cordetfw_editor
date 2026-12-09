@@ -109,7 +109,7 @@ def get_find_replace_updates(config, items, project_id, val_set_id, field, find_
         if config['cats'][item.cat]['attrs'].get(field, {}).get('kind') in ('ref_text', 'eval_ref'):
             new_value = neutralise_foreign_irefs(item.project, new_value, removed)   # iref-cross-project-disclosure
         model_field.clean(new_value, item)
-        # GitHub #21: a replacement which creates a violation of a category rule is refused (nothing is replaced);
+        # a replacement which creates a violation of a category rule is refused (nothing is replaced);
         # violations which the item already has do not block it
         check = ItemCheck(config, project, item.cat, 'replace', ItemValues(item, {field: new_value}), item)
         check_errors = [finding.message for finding in do_cat_specific_checks(check) if finding.severity == ERROR]
@@ -981,7 +981,7 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             spec_item.save()
             if (spec_item.val_set.name == 'Default') and (('name' in form.changed_data) or ('domain' in form.changed_data)):
                 update_dom_name_in_val_set(spec_item)
-            for warning in form.rule_warnings:      # GitHub #21: rule violations the item already had
+            for warning in form.rule_warnings:      # rule violations the item already had
                 messages.warning(request, '%s:%s was saved, but it still violates a rule: %s' % (
                     spec_item.domain, spec_item.name, warning))
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
@@ -1269,7 +1269,7 @@ def import_summary_details(title, entries):
 def import_rule_warnings(project, project_config, spec_item, stored):
     """
     The violations of the category rules by an imported item about to be saved (`stored`: the stored item it
-    replaces, None for a new one) as texts: an import reports them as warnings and imports the row (GitHub #21)
+    replaces, None for a new one) as texts: an import reports them as warnings and imports the row
     """
     check = ItemCheck(project_config, project, spec_item.cat, 'import', ItemValues(spec_item), stored)
     return [finding.message for finding in do_cat_specific_checks(check)]

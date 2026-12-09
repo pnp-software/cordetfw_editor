@@ -1119,7 +1119,6 @@ def test_dataitem_non_enum_type_has_no_value_constraint(world, dt):
 
 
 def test_do_cat_specific_checks_other_cats_return_empty(world):
-    # GitHub #21: do_cat_specific_checks takes the save (ItemCheck) and returns findings (was: the form, a message)
     check = ItemCheck(template_config(), world['project'], 'EnumType', 'add', {})
     assert do_cat_specific_checks(check) == []
 
@@ -1127,14 +1126,12 @@ def test_do_cat_specific_checks_other_cats_return_empty(world):
 def test_do_cat_specific_checks_dataitem_without_p_link_is_ignored():
     # FIXED: dataitem-no-plink (was: AttributeError for p_link None; the form's required-field check
     # reports a missing p_link, so there is nothing to check here)
-    # GitHub #21: do_cat_specific_checks takes the save (ItemCheck) and returns findings (was: the form, a message)
     check = ItemCheck(template_config(), None, 'DataItem', 'add', {'p_link': None, 'value': ''})
     assert do_cat_specific_checks(check) == []
 
 
 def test_do_cat_specific_checks_dataitem_missing_p_link_key():
     # FIXED: dataitem-no-plink (was: KeyError)
-    # GitHub #21: do_cat_specific_checks takes the save (ItemCheck) and returns findings (was: the form, a message)
     check = ItemCheck(template_config(), None, 'DataItem', 'add', {'value': ''})
     assert do_cat_specific_checks(check) == []
 

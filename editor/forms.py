@@ -404,7 +404,7 @@ class SpecItemForm(forms.Form):
                 raise forms.ValidationError('Split Error: ValSet is already in use for this domain:name')
         
         # Perform category-specific checks (the validators of the category). Errors reject the item; warnings are
-        # rule violations which the stored item already has: the item is saved and the view shows them (GitHub #21)
+        # rule violations which the stored item already has: the item is saved and the view shows them
         findings = do_cat_specific_checks(self.item_check())
         check_errors = [finding.message for finding in findings if finding.severity == ERROR]
         if check_errors:

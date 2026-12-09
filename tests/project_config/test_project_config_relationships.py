@@ -82,7 +82,7 @@ def s_choices(cat, project, application=None, parent_id=None, other_parent_id=No
 
 
 def cat_checks(project, cat, **values):
-    # GitHub #21: the validators check a save (ItemCheck) and return findings; this is the first error of adding
+    # the validators check a save (ItemCheck) and return findings; this is the first error of adding
     # an item with `values`, '' if none
     check = ItemCheck(get_project_config(project), project, cat, 'add', values)
     errors = [finding.message for finding in do_cat_specific_checks(check) if finding.severity == ERROR]
@@ -143,8 +143,7 @@ def test_traceability_settings_equal_the_inventory(cat):
 
 
 def test_the_validators_of_the_template():
-    # GitHub #21: the PUS packet rules are validators of Packet, DerPacket, PacketPar and DataItem (was: only the
-    # data item rule)
+    # the PUS packet rules are validators of Packet, DerPacket, PacketPar and DataItem
     expected = {'DataItem': 2, 'Packet': 2, 'DerPacket': 1, 'PacketPar': 2}
     for cat in ALL_CATS:
         assert len(TEMPLATE['cats'][cat]['validators']) == expected.get(cat, 0), cat
@@ -269,7 +268,7 @@ def test_enum_typed_data_item_value_check(w, items):
 
 def test_categories_without_validators_pass(w, items):
     for cat in ALL_CATS:
-        if not TEMPLATE['cats'][cat]['validators']:     # GitHub #21: was every category but DataItem
+        if not TEMPLATE['cats'][cat]['validators']:
             assert cat_checks(w.project, cat, p_link=items['EnumType']) == '', cat
 
 
@@ -461,7 +460,6 @@ def data_item_spec_errors(specs):
 
 
 def test_registry_contains_only_explicitly_supported_validators():
-    # GitHub #21: the PUS packet rules added four validators and the parameter kind 'validator'
     assert sorted(VALIDATORS) == ['kind_excludes_link_cat', 'kind_links_agree', 'link_conditional_reference',
                                   'link_requires_target_link', 'referrers_satisfy']
     assert PARAM_KINDS == ('str', 'link', 'cat', 'attr', 'validator')
@@ -543,15 +541,13 @@ def test_unknown_validator_makes_the_form_invalid(w):
 def test_malformed_validator_list_in_a_stored_configuration(w):
     configure(w.project, lambda cats: cats['DataItem'].update(validators='oops'))
     assert cat_checks(w.project, 'DataItem').startswith('Configuration error at cats.DataItem.validators')
-    # GitHub #21: run_validators takes the save (ItemCheck) and returns findings
     findings = run_validators(ItemCheck({}, None, 'DataItem', 'add', {}), [good_spec(link='x')], 'v')
     assert [finding.severity for finding in findings] == [ERROR]
     assert findings[0].message.startswith('Configuration error at v[0]')
 
 
 def test_registered_functions_are_used_by_name_only(w):
-    # GitHub #21: rewritten without replacing a registry entry (was: a probe function put into VALIDATORS). The
-    # name of a spec selects the registered function, which gets the parameters of the spec.
+    # The name of a spec selects the registered function, which gets the parameters of the spec.
     check = ItemCheck(get_project_config(w.project), w.project, 'DataItem', 'add',
                       {'p_link': make(w.project, 'EnumType', 'e'), 'value': 'x'})
     assert run_validators(check, [good_spec(message='probe says no')], 'v') == [Finding(ERROR, 'probe says no')]
@@ -590,7 +586,7 @@ def test_relationship_settings_follow_the_categories_kept():
     assert config_for('Q3', ['DataItem'])['cats']['DataItem']['validators'] == []
     assert config_for('Q4', ['DataItem', 'EnumType'])['cats']['DataItem']['validators'] == []
     full = config_for('Q5', ['DataItem', 'EnumType', 'EnumValue'])['cats']['DataItem']
-    # GitHub #21: the second validator of DataItem refers to PacketPar, which these projects do not keep
+    # the second validator of DataItem refers to PacketPar, which these projects do not keep
     assert full['validators'] == TEMPLATE['cats']['DataItem']['validators'][:1]
     assert full['links'] == {'p_link': {'targets': ['EnumType']}}
     # A data item category kept only through its data loses the validator when its `value` is not stored

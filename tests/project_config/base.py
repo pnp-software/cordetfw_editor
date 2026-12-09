@@ -30,7 +30,7 @@ REQUIRED_LINKS = {
     'EnumValue': {'s_link': 'EnumType'},
 }
 # Links of the parent items (category, link) -> {link of the parent: category of its target}.
-# GitHub #21: the parent packet of a derived packet must have a discriminant (an enumerated type).
+# The parent packet of a derived packet must have a discriminant (an enumerated type).
 PARENT_LINKS = {('DerPacket', 's_link'): {'s_link': 'EnumType'}}
 # Categories whose link choices only exist when the parent items are passed in the query string.
 PARENT_PARAM_CATS = ('TracLink',)

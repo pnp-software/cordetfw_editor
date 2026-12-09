@@ -1,5 +1,5 @@
 """
-GitHub #21: category-specific checks of PUS packets, as validators of the project configuration.
+Category-specific checks of PUS packets, as validators of the project configuration.
 
 1. A derived packet cannot have a parameter with role 'Discriminant' (PacketPar)
 2. A derived packet must have a parent with a discriminant (DerPacket)
