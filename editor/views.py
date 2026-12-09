@@ -49,7 +49,8 @@ from editor.config_validation import ALLOWED_KINDS, MAX_JSON_BYTES, config_error
                                      validate_config_file, validate_config_json
 from editor.config_cleanup import remove_attribute, remove_category
 from editor.config_preview import build_preview
-from editor.cat_validators import VALIDATORS
+from editor.cat_validators import ERROR, REFERRER_RULES, VALIDATORS, ItemCheck, ItemValues
+from editor.configs import do_cat_specific_checks
 from editor.project_config import get_request_config, new_project_config, resolve_config, split_cats
 from editor.resources import ProjectResource, ApplicationResource, ProjectUserResource, \
                              ValSetResource, SpecItemResource, ReleaseResource
@@ -99,6 +100,7 @@ def get_find_replace_updates(config, items, project_id, val_set_id, field, find_
         )
     if field in ('domain', 'name'):
         validate_identifier(replace_string)
+    project = Project.objects.get(id=project_id)
     for item in items:
         old_value = getattr(item, field)
         if not isinstance(old_value, str) or find_string not in old_value:
@@ -107,6 +109,12 @@ def get_find_replace_updates(config, items, project_id, val_set_id, field, find_
         if config['cats'][item.cat]['attrs'].get(field, {}).get('kind') in ('ref_text', 'eval_ref'):
             new_value = neutralise_foreign_irefs(item.project, new_value, removed)   # iref-cross-project-disclosure
         model_field.clean(new_value, item)
+        # GitHub #21: a replacement which creates a violation of a category rule is refused (nothing is replaced);
+        # violations which the item already has do not block it
+        check = ItemCheck(config, project, item.cat, 'replace', ItemValues(item, {field: new_value}), item)
+        check_errors = [finding.message for finding in do_cat_specific_checks(check) if finding.severity == ERROR]
+        if check_errors:
+            raise ValidationError('Error: %s:%s: %s' % (item.domain, item.name, check_errors[0]))
         updates.append((item, new_value))
 
     if field in ('domain', 'name'):
@@ -458,7 +466,8 @@ def config_page(request, project_id):
 def get_config_editor_meta():
     """ The settings which the configuration editor offers (the server stays the authority) """
     return {'allowed_kinds': {name: list(kinds) for name, kinds in ALLOWED_KINDS.items()},
-            'validators': {name: params for name, (function, params) in VALIDATORS.items()},
+            'validators': {name: validator.params for name, validator in VALIDATORS.items()},
+            'referrer_rules': list(REFERRER_RULES),
             'external_cats': get_external_cats()}
 
 
@@ -972,6 +981,9 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             spec_item.save()
             if (spec_item.val_set.name == 'Default') and (('name' in form.changed_data) or ('domain' in form.changed_data)):
                 update_dom_name_in_val_set(spec_item)
+            for warning in form.rule_warnings:      # GitHub #21: rule violations the item already had
+                messages.warning(request, '%s:%s was saved, but it still violates a rule: %s' % (
+                    spec_item.domain, spec_item.name, warning))
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, spec_item)
             return redirect(redirect_url)
@@ -1254,6 +1266,15 @@ def import_summary_details(title, entries):
     return '. '+title+': '+shown
 
 
+def import_rule_warnings(project, project_config, spec_item, stored):
+    """
+    The violations of the category rules by an imported item about to be saved (`stored`: the stored item it
+    replaces, None for a new one) as texts: an import reports them as warnings and imports the row (GitHub #21)
+    """
+    check = ItemCheck(project_config, project, spec_item.cat, 'import', ItemValues(spec_item), stored)
+    return [finding.message for finding in do_cat_specific_checks(check)]
+
+
 def import_spec_item_row(request, project, application, val_set, default_val_set, cat, sel_val, item, project_config):
     """
     Import one row (a dict read by csv.DictReader) of a spec item CSV file. Returns (reason, warnings):
@@ -1315,6 +1336,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
         new_spec_item.owner = get_user(request)
         new_spec_item.project = project
         new_spec_item.application = application
+        warnings += import_rule_warnings(project, project_config, new_spec_item, None)
         new_spec_item.save()
     else:
         if q_cat[0].status == 'CNF':
@@ -1324,6 +1346,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
         export_to_spec_item(request, project, item, spec_item, project_config, warnings)
         spec_item.updated_at = datetime.now(tz=get_current_timezone())
         spec_item.owner = get_user(request)
+        warnings += import_rule_warnings(project, project_config, spec_item, SpecItem.objects.get(id=spec_item.id))
         spec_item.save()
     return None, warnings
 

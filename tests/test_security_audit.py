@@ -617,16 +617,14 @@ def test_10_project_zip_import_path_does_not_keep_foreign_iref(w):
 
 
 def test_10_enum_check_is_project_scoped(w):
+    from editor.cat_validators import ItemCheck
     from editor.configs import do_cat_specific_checks
     from editor.project_config import get_project_config
     etype = make_spec_item(w.b, cat='EnumType', domain='BE', name='BEnum', status='CNF')
     ev = make_spec_item(w.b, cat='EnumValue', domain='BE', name='v1', s_link=etype, status='CNF')
-
-    class F:
-        cat = 'DataItem'
-        project = w.a
-        cleaned_data = {'p_link': etype, 'value': '#iref:%d' % ev.id}
-    assert 'The reference is invalid' in do_cat_specific_checks(F, get_project_config(F.project))
+    # GitHub #21: do_cat_specific_checks takes the save (ItemCheck) and returns findings (was: the form, a message)
+    check = ItemCheck(get_project_config(w.a), w.a, 'DataItem', 'add', {'p_link': etype, 'value': '#iref:%d' % ev.id})
+    assert 'The reference is invalid' in do_cat_specific_checks(check)[0].message
 
 
 # ---------------------------------------------------------------------------------------------

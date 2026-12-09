@@ -975,7 +975,8 @@ def test_removing_a_link_category_removes_the_traceability_references():
 
 def test_removing_the_enumerated_value_category_removes_the_validator_and_nothing_else():
     config = remove_category(base_config(), 'EnumValue')
-    assert config['cats']['DataItem']['validators'] == []
+    # GitHub #21: the PUS rule of DataItem (referrers_satisfy) does not refer to EnumValue (was: no validator left)
+    assert [spec['name'] for spec in config['cats']['DataItem']['validators']] == ['referrers_satisfy']
     assert config['cats']['EnumType']['expand']['s_link'] == 'None'
     assert config['cats']['DataItem']['links'] == base_config()['cats']['DataItem']['links']
     assert_valid(config)
@@ -1002,7 +1003,8 @@ def test_removing_an_attribute_removes_the_references_to_it():
     config = remove_attribute(original, 'DataItem', 'value')
     definition = config['cats']['DataItem']
     assert 'value' not in definition['attrs']
-    assert definition['validators'] == []
+    # GitHub #21: the PUS rule of DataItem (referrers_satisfy) does not refer to `value` (was: no validator left)
+    assert [spec['name'] for spec in definition['validators']] == ['referrers_satisfy']
     for names in definition['short_desc'].values():
         assert 'value' not in names
     for layout in ('disp_def', 'disp_short', 'disp_trac'):

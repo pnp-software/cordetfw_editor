@@ -2,12 +2,12 @@
 configuration, not values read from the template, so that the template is checked against the previous behavior."""
 import re
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
-from editor.cat_validators import VALIDATORS, check_validator_specs, run_validators
+from editor.cat_validators import ERROR, PARAM_KINDS, VALIDATORS, Finding, ItemCheck, check_validator_specs, \
+                                  run_validators
 from editor.config_cleanup import copy_config
 from editor.configs import do_cat_specific_checks, get_p_link_choices, get_s_link_choices
 from editor.forms import SpecItemForm
@@ -81,9 +81,12 @@ def s_choices(cat, project, application=None, parent_id=None, other_parent_id=No
     return list(get_s_link_choices(cat, project, application, parent_id, other_parent_id, get_project_config(project)))
 
 
-def cat_checks(project, cat, **cleaned_data):
-    form = SimpleNamespace(cat=cat, project=project, cleaned_data=cleaned_data)
-    return do_cat_specific_checks(form, get_project_config(project))
+def cat_checks(project, cat, **values):
+    # GitHub #21: the validators check a save (ItemCheck) and return findings; this is the first error of adding
+    # an item with `values`, '' if none
+    check = ItemCheck(get_project_config(project), project, cat, 'add', values)
+    errors = [finding.message for finding in do_cat_specific_checks(check) if finding.severity == ERROR]
+    return errors[0] if errors else ''
 
 
 @pytest.fixture
@@ -139,10 +142,13 @@ def test_traceability_settings_equal_the_inventory(cat):
     assert [(t['trac_cat'], t['trac_link']) for t in TEMPLATE['cats'][cat]['tracs']] == TRACS.get(cat, [])
 
 
-def test_only_the_data_item_rule_is_a_validator():
+def test_the_validators_of_the_template():
+    # GitHub #21: the PUS packet rules are validators of Packet, DerPacket, PacketPar and DataItem (was: only the
+    # data item rule)
+    expected = {'DataItem': 2, 'Packet': 2, 'DerPacket': 1, 'PacketPar': 2}
     for cat in ALL_CATS:
-        assert len(TEMPLATE['cats'][cat]['validators']) == (1 if cat == 'DataItem' else 0), cat
-    assert TEMPLATE['cats']['DataItem']['validators'] == [{
+        assert len(TEMPLATE['cats'][cat]['validators']) == expected.get(cat, 0), cat
+    assert TEMPLATE['cats']['DataItem']['validators'][:1] == [{
         'name': 'link_conditional_reference',
         'params': {'field': 'value', 'link': 'p_link', 'when_link_cat': 'EnumType', 'ref_cat': 'EnumValue',
                    'ref_link': 's_link', 'message': ENUM_MSG}}]
@@ -263,7 +269,7 @@ def test_enum_typed_data_item_value_check(w, items):
 
 def test_categories_without_validators_pass(w, items):
     for cat in ALL_CATS:
-        if cat != 'DataItem':
+        if not TEMPLATE['cats'][cat]['validators']:     # GitHub #21: was every category but DataItem
             assert cat_checks(w.project, cat, p_link=items['EnumType']) == '', cat
 
 
@@ -455,9 +461,12 @@ def data_item_spec_errors(specs):
 
 
 def test_registry_contains_only_explicitly_supported_validators():
-    assert sorted(VALIDATORS) == ['link_conditional_reference']
-    for function, params in VALIDATORS.values():
-        assert set(params.values()) <= {'str', 'link', 'cat', 'attr'}
+    # GitHub #21: the PUS packet rules added four validators and the parameter kind 'validator'
+    assert sorted(VALIDATORS) == ['kind_excludes_link_cat', 'kind_links_agree', 'link_conditional_reference',
+                                  'link_requires_target_link', 'referrers_satisfy']
+    assert PARAM_KINDS == ('str', 'link', 'cat', 'attr', 'validator')
+    for validator in VALIDATORS.values():
+        assert set(validator.params.values()) <= set(PARAM_KINDS)
 
 
 def test_a_valid_spec_passes():
@@ -534,15 +543,20 @@ def test_unknown_validator_makes_the_form_invalid(w):
 def test_malformed_validator_list_in_a_stored_configuration(w):
     configure(w.project, lambda cats: cats['DataItem'].update(validators='oops'))
     assert cat_checks(w.project, 'DataItem').startswith('Configuration error at cats.DataItem.validators')
-    assert run_validators(None, {}, [good_spec(link='x')], 'v').startswith('Configuration error at v[0]')
+    # GitHub #21: run_validators takes the save (ItemCheck) and returns findings
+    findings = run_validators(ItemCheck({}, None, 'DataItem', 'add', {}), [good_spec(link='x')], 'v')
+    assert [finding.severity for finding in findings] == [ERROR]
+    assert findings[0].message.startswith('Configuration error at v[0]')
 
 
-def test_registered_functions_are_used_by_name_only(monkeypatch):
-    called = []
-    monkeypatch.setitem(VALIDATORS, 'probe', (lambda form, cd, params: called.append(params) or 'probe says no',
-                                              {'text': 'str'}))
-    assert run_validators(None, {}, [{'name': 'probe', 'params': {'text': 'x'}}], 'v') == 'probe says no'
-    assert called == [{'text': 'x'}]
+def test_registered_functions_are_used_by_name_only(w):
+    # GitHub #21: rewritten without replacing a registry entry (was: a probe function put into VALIDATORS). The
+    # name of a spec selects the registered function, which gets the parameters of the spec.
+    check = ItemCheck(get_project_config(w.project), w.project, 'DataItem', 'add',
+                      {'p_link': make(w.project, 'EnumType', 'e'), 'value': 'x'})
+    assert run_validators(check, [good_spec(message='probe says no')], 'v') == [Finding(ERROR, 'probe says no')]
+    renamed = dict(good_spec(), name='kind_excludes_link_cat')
+    assert run_validators(check, [renamed], 'v')[0].message.startswith('Configuration error at v[0].params.')
 
 
 # ------------------------------------------------------------------ configurations derived from the template for data
@@ -576,12 +590,13 @@ def test_relationship_settings_follow_the_categories_kept():
     assert config_for('Q3', ['DataItem'])['cats']['DataItem']['validators'] == []
     assert config_for('Q4', ['DataItem', 'EnumType'])['cats']['DataItem']['validators'] == []
     full = config_for('Q5', ['DataItem', 'EnumType', 'EnumValue'])['cats']['DataItem']
-    assert full['validators'] == TEMPLATE['cats']['DataItem']['validators']
+    # GitHub #21: the second validator of DataItem refers to PacketPar, which these projects do not keep
+    assert full['validators'] == TEMPLATE['cats']['DataItem']['validators'][:1]
     assert full['links'] == {'p_link': {'targets': ['EnumType']}}
     # A data item category kept only through its data loses the validator when its `value` is not stored
     assert config_for('Q6', ['EnumType', 'EnumValue'], DataItem={'title': 'T'})['cats']['DataItem']['validators'] == []
     assert config_for('Q7', ['EnumType', 'EnumValue'], DataItem={'value': 'v'})['cats']['DataItem']['validators'] == \
-        TEMPLATE['cats']['DataItem']['validators']
+        TEMPLATE['cats']['DataItem']['validators'][:1]
 
 
 def test_pruning_does_not_modify_the_template():

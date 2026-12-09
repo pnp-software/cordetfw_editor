@@ -44,9 +44,12 @@ def get_s_link_choices(cat, project, application, s_parent_id, p_parent_id, conf
                             s_parent_id, p_parent_id)
 
 #-------------------------------------------------------------------------------------------------    
-def do_cat_specific_checks(form, config):
-    """ Run the validators configured for the category of the form; return an error message or '' """
-    cat_config = config.get('cats', {}).get(form.cat)
+def do_cat_specific_checks(check):
+    """
+        Run the validators which the project configuration (check.config) defines for the category of the save
+        `check` (an ItemCheck); return their findings (errors and warnings, see editor/cat_validators.py)
+    """
+    cat_config = check.config.get('cats', {}).get(check.cat)
     if not isinstance(cat_config, dict) or 'validators' not in cat_config:
-        return ''
-    return run_validators(form, form.cleaned_data, cat_config['validators'], 'cats.%s.validators' % form.cat)
+        return []
+    return run_validators(check, cat_config['validators'], 'cats.%s.validators' % check.cat)

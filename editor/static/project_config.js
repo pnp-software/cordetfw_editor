@@ -1475,6 +1475,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         control = selectInput(paramPath, params[param], catOptions, set);
                     } else if (kind === 'attr') {
                         control = selectInput(paramPath, params[param], attrOptions, set);
+                    } else if (kind === 'validator') {
+                        control = selectInput(paramPath, params[param], meta.referrer_rules.map(function (name) {
+                            return [name, name];
+                        }), set);
                     } else {
                         control = textInput(paramPath, params[param], set, {maxlength: 300});
                     }
@@ -1510,6 +1514,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 params[param] = Object.keys(cats())[0] || '';
             } else if (kind === 'attr') {
                 params[param] = Object.keys(attrsOf(def))[0] || '';
+            } else if (kind === 'validator') {
+                params[param] = meta.referrer_rules[0] || '';
             } else {
                 params[param] = '';
             }
