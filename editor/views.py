@@ -33,8 +33,9 @@ from django.urls import reverse
 
 from editor.configs import configs
 from editor.models import Project, ProjectUser, Application, Release, ValSet, SpecItem
-from editor.forms import ApplicationForm, ProjectForm, ValSetForm, ReleaseForm, SpecItemForm, FindReplaceForm, \
-                         validate_identifier
+from editor.forms import ApplicationForm, ProjectForm, ValSetForm, ReleaseForm, SpecItemForm, FindReplaceForm
+from editor.item_checks import validate_identifier, item_values, value_warnings, replaced_value_error, \
+                               INT_MIN, INT_MAX
 from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains, do_application_release, do_project_release, \
                              get_previous_list, spec_item_to_edit, spec_item_to_latex, \
                              spec_item_to_export, export_to_spec_item, get_expand_items, \
@@ -104,6 +105,10 @@ def get_find_replace_updates(items, project_id, val_set_id, field, find_string, 
         if configs['cats'][item.cat]['attrs'].get(field, {}).get('kind') in ('ref_text', 'eval_ref'):
             new_value = neutralise_foreign_irefs(item.project, new_value, removed)   # iref-cross-project-disclosure
         model_field.clean(new_value, item)
+        # a value which the replacement makes invalid is refused (a stored violation is not)
+        error = replaced_value_error(item, field, new_value)
+        if error is not None:
+            raise ValidationError(error + ' (item ' + item.domain + ':' + item.name + ')')
         updates.append((item, new_value))
 
     if field in ('domain', 'name'):
@@ -735,6 +740,12 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
     return render(request, 'list_spec_items.html', context)    
 
 
+def show_warnings(request, form):
+    """ Show the warnings of a saved SpecItemForm (rules broken by values which were already stored) """
+    for text in form.warnings:
+        messages.warning(request, text)
+
+
 def refuse_on_release_view(request, cat, project_id, application_id, default_val_set_id, sel_val, sel_rel_id):
     """ Issue #38: a release view is read-only; report it and return to the list of that release """
     messages.error(request, 'This operation is not available on a release view')
@@ -779,6 +790,7 @@ def add_spec_item(request, cat, project_id, application_id, sel_val, sel_rel_id)
             new_spec_item.project = project
             new_spec_item.application = application
             new_spec_item.save()
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, new_spec_item)
             return redirect(redirect_url)
@@ -839,6 +851,7 @@ def edit_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
                 alias_attrs += ['domain', 'name']
             if alias_attrs:
                 update_spec_item_aliases(spec_item, aliases, alias_attrs)
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, spec_item)
             return redirect(redirect_url)
@@ -890,6 +903,10 @@ def refresh_spec_item(request, cat, project_id, application_id, item_id, sel_val
         spec_item.updated_at = datetime.now(tz=get_current_timezone())
         spec_item.owner = get_user(request)
         spec_item.save()
+        # the FW Profile attributes are taken as they are; a broken rule (e.g. a name which is
+        # not an identifier) is reported as a warning
+        for text in value_warnings(cat, project, spec_item.application, item_values(spec_item, REFRESHED_ATTRS)):
+            messages.warning(request, text)
     elif refresh_outcome in ('NOT_FOUND', 'INVALID'):
         pass        # ext_model_refresh has issued the (informative) message; the item is unchanged
     elif refresh_outcome == 'NO_CHANGE':
@@ -935,6 +952,7 @@ def copy_spec_item(request, cat, project_id, application_id, item_id, sel_val, s
             new_spec_item.application = application
             new_spec_item.status = 'NEW'
             new_spec_item.save()
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, new_spec_item)
             return redirect(redirect_url)
@@ -987,6 +1005,7 @@ def split_spec_item(request, cat, project_id, application_id, item_id, sel_val, 
             new_spec_item.s_link = spec_item.s_link
             new_spec_item.status = 'NEW'
             new_spec_item.save()
+            show_warnings(request, form)
             redirect_url = get_redirect_url(cat, project_id, application_id, default_val_set.id,\
                                             sel_val, sel_rel_id, s_parent_id, p_parent_id, new_spec_item)
             return redirect(redirect_url)
@@ -1140,11 +1159,11 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
                 return 'missing '+field_config['label']+' (number)', warnings
             if not re.fullmatch(r'[+-]?[0-9]+', cell):
                 return field_config['label']+' is not a whole number', warnings
-    try:
-        validate_identifier(item[csv_domain])
-        validate_identifier(item[csv_name])
-    except ValidationError as error:
-        return str(error), warnings
+            # a number outside the range of the column cannot be stored; a long digit string is not converted at all
+            sign = '-' if cell.startswith('-') else ''
+            digits = cell.lstrip('+-').lstrip('0') or '0'
+            if (len(digits) > len(str(INT_MAX))) or not (INT_MIN <= int(sign+digits) <= INT_MAX):
+                return field_config['label']+' is out of range ('+str(INT_MIN)+' to '+str(INT_MAX)+')', warnings
     for attr_cfg in attrs.values():
         if attr_cfg['kind'] == 'image':         # Task 6.6b: image-svg-unsanitised
             svg_error = svg_rule_violation(item[attr_cfg['label']])
@@ -1167,6 +1186,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
         new_spec_item = SpecItem()
         new_spec_item.cat = cat
         export_to_spec_item(request, project, item, new_spec_item, warnings)
+        warnings.extend(value_warnings(cat, project, application, item_values(new_spec_item)))
         new_spec_item.status = 'NEW'
         new_spec_item.updated_at = now
         new_spec_item.created_at = now
@@ -1181,6 +1201,7 @@ def import_spec_item_row(request, project, application, val_set, default_val_set
         else:
             spec_item = q_cat[0]
         export_to_spec_item(request, project, item, spec_item, warnings)
+        warnings.extend(value_warnings(cat, project, application, item_values(spec_item)))
         spec_item.updated_at = datetime.now(tz=get_current_timezone())
         spec_item.owner = get_user(request)
         spec_item.save()

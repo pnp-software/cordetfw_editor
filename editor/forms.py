@@ -9,17 +9,14 @@ from crispy_forms.layout import Submit, Button
 from .utilities import get_user_choices, get_p_kind_choices, get_s_kind_choices
 from editor.convert import get_pattern_edit, pattern_db, convert_edit_to_db
 from editor.models import Application, ValSet, Project, SpecItem
-from editor.configs import configs, get_p_link_choices, get_s_link_choices, do_cat_specific_checks
+from editor.configs import configs, get_p_link_choices, get_s_link_choices
 from editor import ext_cats
 from editor.svg_check import check_svg_value
+from editor.item_checks import pattern_identifier, identifier_error, validate_identifier, check_item_values, \
+                               item_values, same_value, INT_MIN, INT_MAX
 
-# Regex pattern for 'domain' and 'name' (alphanumeric characters, underscores, dashes, and dots only in internal positions)
-pattern_identifier = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$')
-identifier_error = 'Error: Only alphanumeric characters, underscores and dashes allowed; dots must be internal'
-
-def validate_identifier(value):
-    if not pattern_identifier.fullmatch(value):
-        raise ValidationError(identifier_error)
+# the attributes of a spec_item; the form has a field for each attribute which a category can have
+ITEM_FIELDS = {field.name for field in SpecItem._meta.concrete_fields}
 
 class ProjectForm(forms.Form):
     name = forms.CharField()
@@ -117,8 +114,9 @@ class FindReplaceForm(forms.Form):
 
 
 class SpecItemForm(forms.Form):
-    domain = forms.CharField(max_length=255, validators=[validate_identifier])
-    name = forms.CharField(max_length=255, validators=[validate_identifier])
+    # the identifier rule is checked in clean(), only for a value which is entered or changed
+    domain = forms.CharField(max_length=255)
+    name = forms.CharField(max_length=255)
     title = forms.CharField(max_length=255)
     desc = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
     value = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
@@ -132,9 +130,10 @@ class SpecItemForm(forms.Form):
     val_set = forms.ModelChoiceField(queryset=None, empty_label=None)
     p_link = forms.ModelChoiceField(queryset=None, empty_label='')
     s_link = forms.ModelChoiceField(queryset=None, empty_label='')
-    n1 = forms.IntegerField()
-    n2 = forms.IntegerField()
-    n3 = forms.IntegerField()
+    # a value outside the range of the database column is a form error
+    n1 = forms.IntegerField(min_value=INT_MIN, max_value=INT_MAX)
+    n2 = forms.IntegerField(min_value=INT_MIN, max_value=INT_MAX)
+    n3 = forms.IntegerField(min_value=INT_MIN, max_value=INT_MAX)
     t1 = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
     t2 = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
     t3 = forms.CharField(widget=forms.Textarea(attrs={'class': 'link-suggest'}))
@@ -154,6 +153,8 @@ class SpecItemForm(forms.Form):
         self.config = config
         self.request = request
         self.item_id = item_id
+        self.warnings = []      # texts about stored violations, shown after the save
+        self._stored = None
         if mode == 'del':
             self.fields['submit'].label = 'Delete'
         else:
@@ -231,14 +232,12 @@ class SpecItemForm(forms.Form):
             self.fields['name'].disabled = True
             self.fields['p_link'].disabled = True
             self.fields['s_link'].disabled = True
-            self.add_initial_links_to_choices()
 
         # an item in another ValSet than Default is a split instance; its domain, name and
         # links are those of its original in the Default ValSet and cannot be edited
         if (self.mode == 'edit') and (self.initial['val_set'] != default_val_set.id):
             for field in ('domain', 'name', 'p_link', 's_link'):
                 self.fields[field].disabled = True
-            self.add_initial_links_to_choices()
 
         # In delete mode, all fields but the change_log are visible but not editable
         if (self.mode == 'del'):
@@ -247,6 +246,11 @@ class SpecItemForm(forms.Form):
                     self.fields[field].disabled = True
             val_set_id = self.initial['val_set']
             self.fields['val_set'].queryset = ValSet.objects.filter(id=val_set_id)
+
+        # in edit, split and delete mode the stored link remains a valid choice, also if it is not
+        # one of the choices (e.g. a target of another category, imported from a CSV file): the item can be
+        # saved (with a warning), split and deleted; edit mode offers the valid targets besides it
+        if self.mode in ('edit', 'split', 'del'):
             self.add_initial_links_to_choices()
 
     def add_initial_links_to_choices(self):
@@ -255,7 +259,7 @@ class SpecItemForm(forms.Form):
             link_id = self.initial.get(link_field)
             if link_id is not None:
                 self.fields[link_field].queryset = (
-                    self.fields[link_field].queryset | SpecItem.objects.filter(id=link_id)
+                    self.fields[link_field].queryset | SpecItem.objects.filter(id=link_id, project_id=self.project.id)
                 )
 
     def clean_s_data(self):
@@ -264,8 +268,72 @@ class SpecItemForm(forms.Form):
             cs_s_data = {}
         return cs_s_data
                     
+    def stored_values(self):
+        """ The values of the stored item in edit and split mode; None for a new item (add, copy). A disabled link
+            is set by the editor, not by the user (a split instance gets the links of its original): it counts as
+            stored """
+        if (self.mode not in ('edit', 'split')) or (self.item_id is None):
+            return None
+        if self._stored is None:
+            self._stored = item_values(SpecItem.objects.get(id=self.item_id), self.config['attrs'])
+            for link in ('p_link', 's_link'):
+                if (link in self._stored) and self.fields[link].disabled and (link in self.cleaned_data):
+                    self._stored[link] = self.cleaned_data[link]
+        return self._stored
+
+    def check_values(self, values):
+        """ Check values (see check_item_values); keep the warnings and return the errors """
+        errors, warnings = check_item_values(self.cat, self.project, self.application, values, self.stored_values())
+        self.warnings.extend(warnings)
+        return errors
+
+    def keep_fields_outside_category(self, cd):
+        """ A field which the category does not have is hidden: its stored value, which the user cannot change, is
+            not checked. It is left out of the cleaned data, so the item keeps it. """
+        for field in [f for f in self.errors if (f in ITEM_FIELDS) and (f not in self.config['attrs']) and
+                      not self.fields[f].has_changed(self[f].initial, self[f].data)]:
+            del self.errors[field]
+            cd.pop(field, None)
+
+    def keep_unchanged_stored_values(self, cd):
+        """
+        Edit and split mode: a field which the user leaves as it is keeps its stored value, also if the check of the
+        field refuses that value: a required field whose stored value is empty (with a warning), and a kind which is
+        not one of the choices (its select shows the blank option, which the browser posts; the choice rule of
+        check_item_values gives the warning)
+        """
+        stored = self.stored_values()
+        if stored is None:
+            return
+        for field in [f for f in self.errors if f in stored]:
+            codes = {error.code for error in self.errors[field].as_data()}
+            value = stored[field]
+            if (codes == {'required'}) and ((value is None) or same_value(value, '')):
+                self.warnings.append('Required field %s is empty; please fill it in' %
+                                     self.config['attrs'][field]['label'])
+            elif not ((field in ('p_kind', 's_kind')) and (codes <= {'required', 'invalid_choice'}) and
+                      (value not in dict(self.fields[field].choices)) and (self[field].data in ('', None, value))):
+                continue
+            del self.errors[field]
+            cd[field] = value
+
     def clean(self):
         cd = self.cleaned_data
+        ext_attrs = self.config['ext_attrs']
+        self.keep_fields_outside_category(cd)
+        if self.mode == 'del':
+            # only the change log is written. A stored value which breaks a rule of its (disabled)
+            # field, e.g. an empty required field or a kind which is not one of the choices, does not block it.
+            for field in [f for f in self.errors if (f in self.config['attrs']) and self.fields[f].disabled]:
+                del self.errors[field]
+                cd[field] = self.initial.get(field)
+        else:
+            self.keep_unchanged_stored_values(cd)
+            # the identifier rule, checked here so that its errors are shown together with those of the other
+            # fields. FW Profile attributes are checked below.
+            for field, text in self.check_values({attr: cd[attr] for attr in ('domain', 'name')
+                                                  if (attr in cd) and (attr not in ext_attrs)}):
+                self.add_error(field, text)
         if self.errors:
             return cd
 
@@ -301,19 +369,24 @@ class SpecItemForm(forms.Form):
 
         # Fields F of kind 'eval_ref' may only contain internal references to spec_items with the following
         # characteristics: (a) they contain field F and (b) field F is of type 'eval_ref'
+        # (not checked in delete mode; an error is raised below, after the conversion to the 'db'
+        #  representation, unless the value is the stored one)
+        eval_ref_errors = []
         for field in self.fields:  
-            if (field in self.config['attrs']) and (not field in self.config['ext_attrs']):
+            if (field in self.config['attrs']) and (not field in self.config['ext_attrs']) and (self.mode != 'del'):
                 if self.config['attrs'][field]['kind'] == 'eval_ref':
                     internal_refs = re.findall(get_pattern_edit(self.project.id), cd[field])
                     for ref in internal_refs:
                         if not field in configs['cats'][ref[0]]['attrs']:
                             err_msg = 'The field \"'+field+'\" of kind eval_ref contains internal reference ' + \
                                       str(ref) + ' to a spec_item which does not support field \"' + field + '\"'
-                            raise forms.ValidationError(err_msg)
+                            eval_ref_errors.append((field, err_msg))
+                            break
                         if configs['cats'][ref[0]]['attrs'][field]['kind'] != 'eval_ref':
                             err_msg = 'The field \"'+field+'\" of kind eval_ref contains internal reference ' + \
                                       str(ref) + ' to a spec_item whose field \"' + field + '\" is not of kind eval_ref'
-                            raise forms.ValidationError(err_msg)
+                            eval_ref_errors.append((field, err_msg))
+                            break
  
         # Fields of kind 'ref_text' or 'eval_ref' are converted from 'edit' to 'db' representation
         # (but external attribute fields are left untouched because they are loaded from an
@@ -322,6 +395,14 @@ class SpecItemForm(forms.Form):
             if (field in self.config['attrs']) and (not field in self.config['ext_attrs']):
                 if (self.config['attrs'][field]['kind'] == 'ref_text') or  (self.config['attrs'][field]['kind'] == 'eval_ref'):
                     cd[field] = convert_edit_to_db(self.project, cd[field])
+
+        # an eval_ref value which is stored unchanged gives a warning, an entered one an error
+        stored = self.stored_values()
+        for field, err_msg in eval_ref_errors:
+            if (stored is not None) and same_value(cd[field], stored[field]):
+                self.warnings.append(err_msg + '; please correct the value')
+            else:
+                raise forms.ValidationError(err_msg)
         
         # Verify that, in add and copy modes, the domain:name pair is unique within non-deleted, 
         # non-obsolete spec_items in the project and ValSet
@@ -350,10 +431,18 @@ class SpecItemForm(forms.Form):
                      domain=cd['domain'], name=cd['name'], val_set_id=cd['val_set']).exists():
                 raise forms.ValidationError('Split Error: ValSet is already in use for this domain:name')
         
-        # Perform category-specific checks
-        check_msg = do_cat_specific_checks(self)
-        if check_msg != '':
-            raise forms.ValidationError(check_msg)
+        # the other rules (choices, link targets and the category-specific checks of
+        # do_cat_specific_checks; the identifier rule for FW Profile attributes): an error for an entered or
+        # changed value, a warning for a stored one, nothing in delete mode (item_checks.py)
+        if self.mode != 'del':
+            errors = self.check_values({attr: cd[attr] for attr in self.config['attrs'] if (attr in cd) and
+                                        ((attr in ext_attrs) or (attr not in ('domain', 'name')))})
+            for field, text in errors:
+                if field is not None:
+                    self.add_error(field, text)
+            for field, text in errors:
+                if field is None:
+                    raise forms.ValidationError(text)
  
         return cd
  
