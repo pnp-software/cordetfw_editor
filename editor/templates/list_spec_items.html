@@ -239,7 +239,44 @@
                     </form>
                 </div>
             </div>
-        </div>{% endif %}
+        </div>{% endif %}{% if bulk_delete %}
+        <!-- Modal for the deletion of the selected items -->
+        <div type="button" class="nav-link bi-trash" data-bs-toggle="modal" data-bs-target="#bulkDeleteModal">
+            Delete Selected
+        </div>
+        <div class="modal fade" id="bulkDeleteModal" tabindex="-1" aria-labelledby="bulkDeleteModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="bulkDeleteModalLabel">
+                            Delete Selected Items</h5>
+                    </div>
+                    <form method="post" id="bulkDeleteForm"
+                          action="{% url 'bulk_del_spec_items' cat project.id application_id sel_val %}">
+                        <div class="modal-body">
+                            {% csrf_token %}
+                            <p><strong id="bulkDeleteCount">0</strong> selected on this page.</p>
+                            <p>A NEW item is removed; a CNF or MOD item gets the status DEL. Their split instances
+                               are deleted too. If one of them cannot be deleted, nothing is deleted.</p>
+                            <label for="bulkDeleteChangeLog" class="form-label">Change Log</label>
+                            <textarea class="form-control" id="bulkDeleteChangeLog" name="change_log" rows="2"
+                                      aria-describedby="bulkDeleteChangeLogHelp"></textarea>
+                            <div id="bulkDeleteChangeLogHelp" class="form-text">
+                                For the CNF and MOD items. If it is empty, they keep their change log.
+                            </div>
+                            <input type="hidden" name="disp" value="{{ disp }}">
+                            <input type="hidden" name="order_by" value="{{ order_by|default_if_none:'' }}">
+                            <input type="hidden" name="page" value="{{ pagination.page_number }}">
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-danger" id="bulkDeleteSubmit">Delete</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <script src="/static/bulk-delete.js"></script>{% endif %}
         <!-- display format -->
         <div class="btn-group ms-auto me-3" role="group" aria-label="view control">
             <a class="btn
@@ -288,7 +325,9 @@
                 <th class="col">Change Log</th>
                 {% else %}
                 <!-- The edit/copy/delete/split buttons  -->
-                <th class="col"></th>
+                <th class="col">{% if bulk_delete %}
+                    <input type="checkbox" class="form-check-input float-end" id="bulkSelectAll"
+                           title="Select all items on this page" aria-label="Select all items on this page">{% endif %}</th>
                 {% endif %}
             </tr>
         </thead>
@@ -406,7 +445,10 @@
                        href="{% url 'add_spec_item' 'VerLink' project.id application_id sel_val sel_rel_id %}?s_parent_id={{item.id}}&disp={{disp}}"
                        title="Add Verification Link">
                     </a>
-                    {% endif %}
+                    {% endif %}{% if bulk_delete %}
+                    <input type="checkbox" class="form-check-input bulk-select ms-1" name="item_ids" value="{{item.id}}"
+                           form="bulkDeleteForm" title="Select {{config.name}}"
+                           aria-label="Select {{item.domain}}:{{item.name}}">{% endif %}
                     </nobr>
                 </td>
                 {% endif %}

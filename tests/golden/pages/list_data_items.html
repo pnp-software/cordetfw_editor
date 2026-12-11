@@ -376,6 +376,43 @@
                 </div>
             </div>
         </div>
+        <!-- Modal for the deletion of the selected items -->
+        <div type="button" class="nav-link bi-trash" data-bs-toggle="modal" data-bs-target="#bulkDeleteModal">
+            Delete Selected
+        </div>
+        <div class="modal fade" id="bulkDeleteModal" tabindex="-1" aria-labelledby="bulkDeleteModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="bulkDeleteModalLabel">
+                            Delete Selected Items</h5>
+                    </div>
+                    <form method="post" id="bulkDeleteForm"
+                          action="/editor/DataItem/1/0/Sel_All/bulk_del_spec_items">
+                        <div class="modal-body">
+                            <input type="hidden" name="csrfmiddlewaretoken" value="CSRF">
+                            <p><strong id="bulkDeleteCount">0</strong> selected on this page.</p>
+                            <p>A NEW item is removed; a CNF or MOD item gets the status DEL. Their split instances
+                               are deleted too. If one of them cannot be deleted, nothing is deleted.</p>
+                            <label for="bulkDeleteChangeLog" class="form-label">Change Log</label>
+                            <textarea class="form-control" id="bulkDeleteChangeLog" name="change_log" rows="2"
+                                      aria-describedby="bulkDeleteChangeLogHelp"></textarea>
+                            <div id="bulkDeleteChangeLogHelp" class="form-text">
+                                For the CNF and MOD items. If it is empty, they keep their change log.
+                            </div>
+                            <input type="hidden" name="disp" value="disp_def">
+                            <input type="hidden" name="order_by" value="">
+                            <input type="hidden" name="page" value="1">
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-danger" id="bulkDeleteSubmit">Delete</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <script src="/static/bulk-delete.js"></script>
         <!-- display format -->
         <div class="btn-group ms-auto me-3" role="group" aria-label="view control">
             <a class="btn
@@ -470,7 +507,9 @@
                 
                 
                 <!-- The edit/copy/delete/split buttons  -->
-                <th class="col"></th>
+                <th class="col">
+                    <input type="checkbox" class="form-check-input float-end" id="bulkSelectAll"
+                           title="Select all items on this page" aria-label="Select all items on this page"></th>
                 
             </tr>
         </thead>
@@ -606,6 +645,9 @@
                     
                     
                     
+                    <input type="checkbox" class="form-check-input bulk-select ms-1" name="item_ids" value="6"
+                           form="bulkDeleteForm" title="Select Data Item"
+                           aria-label="Select Alpha:colour">
                     </nobr>
                 </td>
                 
@@ -750,6 +792,9 @@
                     
                     
                     
+                    <input type="checkbox" class="form-check-input bulk-select ms-1" name="item_ids" value="5"
+                           form="bulkDeleteForm" title="Select Data Item"
+                           aria-label="Select Alpha:count">
                     </nobr>
                 </td>
                 
@@ -878,6 +923,9 @@
                     
                     
                     
+                    <input type="checkbox" class="form-check-input bulk-select ms-1" name="item_ids" value="8"
+                           form="bulkDeleteForm" title="Select Data Item"
+                           aria-label="Select Beta:level">
                     </nobr>
                 </td>
                 
