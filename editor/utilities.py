@@ -12,7 +12,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.contrib.auth import get_user
 from django.contrib.auth.models import User
 from django.forms.models import model_to_dict
-from django.db.models import ForeignKey, Q
+from django.db.models import ForeignKey, ProtectedError, Q
 from django.utils.timezone import get_current_timezone
 from datetime import datetime
 from editor.models import SpecItem, ProjectUser, Application, Release, Project, ValSet
@@ -484,6 +484,39 @@ def mark_spec_item_aliases_as_del(request, spec_item):
         alias.updated_at = datetime.now(tz=get_current_timezone())
         alias.owner = get_user(request)
         alias.save()
+
+
+def delete_spec_items(request, spec_items, change_log):
+    """
+    Delete spec_items of the Default ValSet (status CNF, MOD or NEW) as del_spec_item deletes one of them: a NEW
+    item is removed together with its split instances; a CNF or MOD item and its split instances get the status
+    DEL, and the item gets change_log unless it is empty. A NEW item which other items refer to is removed after
+    those of them which are removed too. Return the items which cannot be removed because other items still refer
+    to them (empty if all were deleted); the caller rolls the deletion back if there are any.
+    """
+    to_remove = []
+    for spec_item in spec_items:
+        if spec_item.status == 'NEW':
+            to_remove += get_spec_item_aliases(spec_item) + [spec_item]
+        else:
+            mark_spec_item_aliases_as_del(request, spec_item)
+            spec_item.status = 'DEL'
+            spec_item.updated_at = datetime.now(tz=get_current_timezone())
+            spec_item.owner = get_user(request)
+            if change_log != '':
+                spec_item.change_log = change_log
+            spec_item.save()
+    while to_remove:
+        referenced = []
+        for spec_item in to_remove:
+            try:
+                spec_item.delete()
+            except ProtectedError:
+                referenced.append(spec_item)
+        if len(referenced) == len(to_remove):
+            return referenced
+        to_remove = referenced
+    return []
 
 
 def get_spec_item_aliases(spec_item):

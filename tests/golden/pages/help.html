@@ -359,6 +359,7 @@
     <li><strong>Copy</strong>: a copy is created of a spec_item in the Default ValSet
                                (only for internal specification items)</li>
     <li><strong>Delete</strong>: a spec_item is deleted</li>
+    <li><strong>Delete Selected</strong>: the spec_items selected on a page of a list are deleted together</li>
     <li><strong>Split</strong>: a copy of a spec_item is created in a different ValSet
                                 (only for internal specification items)</li>
     <li><strong>Refresh</strong>: the external content of a specification item is refreshed
@@ -386,6 +387,14 @@
     <img src="/static/images/SplitSpecItem.png"> 
     </p><p>
     <img src="/static/images/RefreshSpecItem.png"> 
+    </p><p>
+    The list of the current release in the Default ValSet has a check box in each row and one in its header which
+    selects all the spec_items on the page. The <strong>Delete Selected</strong> button opens a dialog with the number
+    of selected spec_items and a change log. Each selected spec_item is deleted as by the Delete operation: a spec_item
+    in state NEW is removed, a spec_item in state CNF or MOD gets the state DEL, and its split instances are deleted with
+    it. The change log is stored in the spec_items in state CNF or MOD; if it is empty, they keep their change log.
+    The deletion is done for all selected spec_items or for none: nothing is deleted if one of them is not in state
+    CNF, MOD or NEW, or if another spec_item still refers to one of them.
     </p>
     
     <h5><a name="ViewOldRelease">View Old Release</a></h5>

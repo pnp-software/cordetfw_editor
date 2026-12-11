@@ -43,12 +43,13 @@ from editor.utilities import CleanupFileResponse, sanitize_order_by, get_domains
                              del_release, list_trac_items_for_latex, make_obs_spec_item_copy, \
                              mark_spec_item_aliases_as_del, create_and_init_spec_item, \
                              remove_spec_item, update_spec_item_aliases, remove_spec_item_aliases, \
-                             get_spec_item_query, get_spec_item_aliases, use_links_of_original
+                             get_spec_item_query, get_spec_item_aliases, use_links_of_original, \
+                             delete_spec_items
 from editor.imports import import_project_tables, extract_project_zip, IMPORT_MAX_UPLOAD_BYTES
 from editor.resources import ProjectResource, ApplicationResource, ProjectUserResource, \
                              ValSetResource, SpecItemResource, ReleaseResource
 from editor.ext_cats import ext_model_refresh
-from editor.convert import neutralise_foreign_irefs
+from editor.convert import neutralise_foreign_irefs, convert_edit_to_db
 from editor.svg_check import svg_rule_violation
 from editor.access import is_project_owner, has_read_access_to_project, \
                     can_create_project, can_add_val_set, has_write_access_to_project, \
@@ -728,6 +729,7 @@ def list_spec_items(request, cat, project_id, application_id, val_set_id, sel_va
         'disp': disp,
         'disp_list': configs['cats'][cat][disp], 
         'history': False,
+        'bulk_delete': (sel_rel_id == 0) and (val_set.id == default_val_set.id),
         'find_replace_fields': configs['cats'][cat]['attrs'],
         'find_replace_form': find_replace_form,
         'order_by': order_by, 
@@ -1072,9 +1074,79 @@ def del_spec_item(request, cat, project_id, application_id, item_id, sel_val, se
                         exclude(status='DEL').exclude(status='OBS').order_by('cat','domain','name')
     context = {'form': form, 'project': project, 'title': title, 'spec_items': spec_items,
                'confirm_delete': True}
-    return render(request, 'spec_item_form.html', context) 
+    return render(request, 'spec_item_form.html', context)
 
-        
+
+class BulkDeleteRefused(Exception):
+    """ Rolls back the transaction of bulk_del_spec_items; args[0] are the spec_items which other items refer to """
+
+
+def bulk_delete_list_url(cat, project_id, application_id, default_val_set_id, sel_val, post):
+    """ The list from which the bulk deletion was made, in its display mode, order and page (posted with it) """
+    query = []
+    disp = post.get('disp')
+    if (disp in ('disp_def', 'disp_short', 'disp_trac')) and (disp in configs['cats'][cat]):
+        query.append('disp=' + disp)
+    order_by = sanitize_order_by(post.get('order_by'))
+    if order_by is not None:
+        query.append('order_by=' + order_by)
+    page = post.get('page', '')
+    if page.isascii() and page.isdigit():
+        query.append('page=' + page)
+    url = reverse('list_spec_items', args=(cat, project_id, application_id, default_val_set_id, sel_val, 0))
+    return url + ('?' + '&'.join(query) if query else '')
+
+
+@login_required
+@require_POST
+def bulk_del_spec_items(request, cat, project_id, application_id, sel_val):
+    """
+    Delete the spec_items selected on their list (item_ids: items of category cat in the Default ValSet) as
+    del_spec_item deletes each of them; the posted change_log goes to the CNF and MOD items. Nothing is deleted if
+    one of them cannot be deleted.
+    """
+    project = get_object_or_404(Project, id=project_id)
+    if not has_write_access_to_project(request, project):
+        return redirect(base_url)
+    if cat not in configs['cats']:
+        raise Http404('Unknown category')
+    get_application_in_project_or_404(project, application_id)
+    default_val_set = ValSet.objects.filter(project_id=project.id).get(name='Default')
+    redirect_url = bulk_delete_list_url(cat, project_id, application_id, default_val_set.id, sel_val, request.POST)
+
+    spec_items = []
+    for item_id in dict.fromkeys(request.POST.getlist('item_ids')):
+        if not (item_id.isascii() and item_id.isdigit()):
+            raise Http404('Invalid spec_item id')
+        spec_item = get_spec_item_in_project_or_404(project, int(item_id))
+        if (spec_item.cat != cat) or (spec_item.val_set_id != default_val_set.id):
+            raise Http404('The spec_item is not in the list')
+        spec_items.append(spec_item)
+    if not spec_items:
+        messages.error(request, 'No spec_items selected; nothing was deleted')
+        return redirect(redirect_url)
+    not_current = [spec_item for spec_item in spec_items if spec_item.status not in ('CNF', 'MOD', 'NEW')]
+    if not_current:
+        messages.error(request, 'Nothing was deleted: only spec_items in state CNF, MOD or NEW can be deleted (' +
+                       ', '.join(spec_item.domain + ':' + spec_item.name for spec_item in not_current) + ')')
+        return redirect(redirect_url)
+
+    change_log = convert_edit_to_db(project, request.POST.get('change_log', '').strip())
+    try:
+        with transaction.atomic():
+            referenced = delete_spec_items(request, spec_items, change_log)
+            if referenced:
+                raise BulkDeleteRefused(referenced)
+    except BulkDeleteRefused as refused:
+        names = [spec_item.domain + ':' + spec_item.name +
+                 ('' if spec_item.val_set_id == default_val_set.id else ' (ValSet ' + spec_item.val_set.name + ')')
+                 for spec_item in refused.args[0]]
+        messages.error(request, 'Nothing was deleted: other spec_items refer to ' + ', '.join(names))
+        return redirect(redirect_url)
+    messages.success(request, '%d %s deleted' % (len(spec_items), 'item' if len(spec_items) == 1 else 'items'))
+    return redirect(redirect_url)
+
+
 @login_required         
 def export_spec_items(request, cat, project_id, application_id, val_set_id, sel_val, sel_rel_id):
     project = Project.objects.get(id=project_id)
