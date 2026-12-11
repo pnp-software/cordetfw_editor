@@ -15,6 +15,9 @@ from editor.svg_check import check_svg_value
 from editor.item_checks import pattern_identifier, identifier_error, validate_identifier, check_item_values, \
                                item_values, same_value, INT_MIN, INT_MAX
 
+# the attributes of a spec_item; the form has a field for each attribute which a category can have
+ITEM_FIELDS = {field.name for field in SpecItem._meta.concrete_fields}
+
 class ProjectForm(forms.Form):
     name = forms.CharField()
     owner = forms.ChoiceField(choices=())
@@ -284,9 +287,40 @@ class SpecItemForm(forms.Form):
         self.warnings.extend(warnings)
         return errors
 
+    def keep_fields_outside_category(self, cd):
+        """ A field which the category does not have is hidden: its stored value, which the user cannot change, is
+            not checked. It is left out of the cleaned data, so the item keeps it. """
+        for field in [f for f in self.errors if (f in ITEM_FIELDS) and (f not in self.config['attrs']) and
+                      not self.fields[f].has_changed(self[f].initial, self[f].data)]:
+            del self.errors[field]
+            cd.pop(field, None)
+
+    def keep_unchanged_stored_values(self, cd):
+        """
+        Edit and split mode: a field which the user leaves as it is keeps its stored value, also if the check of the
+        field refuses that value: a required field whose stored value is empty (with a warning), and a kind which is
+        not one of the choices (its select shows the blank option, which the browser posts; the choice rule of
+        check_item_values gives the warning)
+        """
+        stored = self.stored_values()
+        if stored is None:
+            return
+        for field in [f for f in self.errors if f in stored]:
+            codes = {error.code for error in self.errors[field].as_data()}
+            value = stored[field]
+            if (codes == {'required'}) and ((value is None) or same_value(value, '')):
+                self.warnings.append('Required field %s is empty; please fill it in' %
+                                     self.config['attrs'][field]['label'])
+            elif not ((field in ('p_kind', 's_kind')) and (codes <= {'required', 'invalid_choice'}) and
+                      (value not in dict(self.fields[field].choices)) and (self[field].data in ('', None, value))):
+                continue
+            del self.errors[field]
+            cd[field] = value
+
     def clean(self):
         cd = self.cleaned_data
         ext_attrs = self.config['ext_attrs']
+        self.keep_fields_outside_category(cd)
         if self.mode == 'del':
             # only the change log is written. A stored value which breaks a rule of its (disabled)
             # field, e.g. an empty required field or a kind which is not one of the choices, does not block it.
@@ -294,6 +328,7 @@ class SpecItemForm(forms.Form):
                 del self.errors[field]
                 cd[field] = self.initial.get(field)
         else:
+            self.keep_unchanged_stored_values(cd)
             # the identifier rule, checked here so that its errors are shown together with those of the other
             # fields. FW Profile attributes are checked below.
             for field, text in self.check_values({attr: cd[attr] for attr in ('domain', 'name')

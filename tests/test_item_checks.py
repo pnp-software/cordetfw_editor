@@ -292,6 +292,131 @@ def test_delete_item_with_kind_which_is_not_a_choice(client, w):
     assert stored(item).status == 'DEL'
 
 
+EMPTY_VALUE_WARNING = 'Required field Value is empty; please fill it in'
+ODD_KIND_WARNING = "Kind 'XYZ' is not one of the choices: CNS, PAR, VAR, CTX, PCK; please select one of them"
+
+
+@pytest.fixture
+def no_value(w):
+    """ A Data Item whose required Value is empty """
+    return make_spec_item(w.project, 'DataItem', 'Ctrl', 'NoValue', status='CNF', p_link=w.int32, value='',
+                          p_kind='PAR')
+
+
+def test_edit_title_of_item_with_empty_required_field_is_saved_with_warning(client, w, no_value):
+    response = edit(client, w, no_value, title='No value yet')
+    assert response.status_code == 302
+    item = stored(no_value)
+    assert (item.title, item.value) == ('No value yet', '')
+    assert msgs(response) == [('alert-warning', EMPTY_VALUE_WARNING)]
+
+
+def test_edit_item_with_empty_required_kind_is_saved_with_warning(client, w):
+    item = make_spec_item(w.project, 'DataItem', 'Ctrl', 'NoKind', status='CNF', p_link=w.int32, value='1',
+                          p_kind='')
+    response = edit(client, w, item, title='No kind yet')
+    assert response.status_code == 302
+    assert (stored(item).title, stored(item).p_kind) == ('No kind yet', '')
+    assert msgs(response) == [('alert-warning', 'Required field Kind is empty; please fill it in')]
+
+
+def test_fill_in_empty_required_field(client, w, no_value):
+    response = edit(client, w, no_value, value='3')
+    assert response.status_code == 302
+    assert stored(no_value).value == '3'
+    assert msgs(response) == []
+
+
+def test_clearing_a_required_field_is_an_error(client, w):
+    response = edit(client, w, w.max_speed, value='')
+    assert response.status_code == 200
+    assert 'value' in response.context['form'].errors
+    assert stored(w.max_speed).value == '5'
+
+
+def test_copy_of_item_with_empty_required_field_needs_the_field(client, w, no_value):
+    response = edit(client, w, no_value, view='copy_spec_item', name='NoValueCopy')
+    assert response.status_code == 200
+    assert 'value' in response.context['form'].errors
+    assert not SpecItem.objects.filter(name='NoValueCopy').exists()
+
+
+def test_split_item_with_empty_required_field_is_saved_with_warning(client, w, no_value):
+    response = edit(client, w, no_value, view='split_spec_item', val_set=w.flight.id)
+    assert response.status_code == 302
+    assert SpecItem.objects.get(name='NoValue', val_set=w.flight).value == ''
+    assert msgs(response) == [('alert-warning', EMPTY_VALUE_WARNING)]
+
+
+@pytest.fixture
+def odd_kind(w):
+    """ A Data Item whose Kind is not one of the choices; its select shows the blank option, which the browser
+        posts """
+    return make_spec_item(w.project, 'DataItem', 'Ctrl', 'OddKind', status='CNF', p_link=w.int32, value='1',
+                          p_kind='XYZ')
+
+
+@pytest.mark.parametrize('posted_kind', ['', 'XYZ'])
+def test_edit_title_of_item_with_kind_which_is_not_a_choice_is_saved_with_warning(client, w, odd_kind, posted_kind):
+    response = edit(client, w, odd_kind, title='Odd kind', p_kind=posted_kind)
+    assert response.status_code == 302
+    assert (stored(odd_kind).title, stored(odd_kind).p_kind) == ('Odd kind', 'XYZ')
+    assert msgs(response) == [('alert-warning', ODD_KIND_WARNING)]
+
+
+def test_correct_kind_which_is_not_a_choice(client, w, odd_kind):
+    response = edit(client, w, odd_kind, p_kind='VAR')
+    assert response.status_code == 302
+    assert stored(odd_kind).p_kind == 'VAR'
+    assert msgs(response) == []
+
+
+def test_split_item_with_kind_which_is_not_a_choice_is_saved_with_warning(client, w, odd_kind):
+    response = edit(client, w, odd_kind, view='split_spec_item', val_set=w.flight.id, p_kind='')
+    assert response.status_code == 302
+    assert SpecItem.objects.get(name='OddKind', val_set=w.flight).p_kind == 'XYZ'
+    assert msgs(response) == [('alert-warning', ODD_KIND_WARNING)]
+
+
+def test_kind_which_is_not_a_choice_in_a_new_item_is_an_error(client, w, odd_kind):
+    response = edit(client, w, odd_kind, view='copy_spec_item', name='OddKindCopy', p_kind='')
+    assert response.status_code == 200
+    assert 'p_kind' in response.context['form'].errors
+
+
+# ================================================ stored value of a field which the category does not have
+@pytest.fixture
+def type_with_kind(w):
+    """ A Data Item Type, a category without Kind, with a stored Kind (the form has it as a hidden field) """
+    return make_spec_item(w.project, 'DataItemType', 'Types', 'WithKind', status='CNF', n1=2, p_kind='PR')
+
+
+def test_edit_item_with_value_in_field_outside_its_category(client, w, type_with_kind):
+    response = edit(client, w, type_with_kind, title='With kind')
+    assert response.status_code == 302
+    assert (stored(type_with_kind).title, stored(type_with_kind).p_kind) == ('With kind', 'PR')
+    assert msgs(response) == []
+
+
+def test_changed_value_in_field_outside_its_category_is_checked(client, w, type_with_kind):
+    response = edit(client, w, type_with_kind, title='With kind', p_kind='ZZZ')
+    assert response.status_code == 200
+    assert 'p_kind' in response.context['form'].errors
+    assert stored(type_with_kind).p_kind == 'PR'
+
+
+def test_split_item_with_value_in_field_outside_its_category(client, w, type_with_kind):
+    response = edit(client, w, type_with_kind, view='split_spec_item', val_set=w.flight.id)
+    assert response.status_code == 302
+    assert SpecItem.objects.filter(name='WithKind', val_set=w.flight).exists()
+
+
+def test_delete_item_with_value_in_field_outside_its_category(client, w, type_with_kind):
+    response = edit(client, w, type_with_kind, view='del_spec_item')
+    assert response.status_code == 302
+    assert stored(type_with_kind).status == 'DEL'
+
+
 # ============================================================ link target (form)
 @pytest.fixture
 def packet(w):

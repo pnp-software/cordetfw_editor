@@ -1,6 +1,7 @@
 """form-choice-empty-silent-default (Task 7.6b): a REQUIRED choice field whose stored value is empty (or not
-a valid choice) renders a selected '---------' option in edit/copy/split mode, so saving fails with
-'This field is required' instead of silently storing the first choice."""
+a valid choice) renders a selected '---------' option in edit/copy/split mode, so the first choice is not
+stored silently. Saving the blank option keeps the stored value with a warning in edit and split mode
+and fails with 'This field is required' in copy mode (a new item)."""
 import pytest
 
 from editor.configs import configs
@@ -70,12 +71,18 @@ def test_optional_choice_field_unchanged(world):
                 assert form.fields[f].choices == list(configs['cats'][cat][f + '_choices'].items())
 
 
-def test_post_with_blank_choice_is_rejected_and_good_choice_saves(world):
+def test_post_with_blank_choice_keeps_the_empty_value_and_good_choice_saves(world):
+    # CHANGED: form-choice-empty-silent-default (was: saving the blank option was refused with 'This field is
+    # required'; an empty stored value which the user leaves empty is now kept, with a warning)
     item = _item(world, 'Requirement', p_kind='CNS', s_kind='', value='v', desc='d')
     data = spec_item_to_edit(item)
     data['s_kind'] = ''
     data['change_log'] = 'x'
     form = build(world, 'edit', 'Requirement', data=data, item=item)
+    assert form.is_valid(), form.errors
+    assert form.cleaned_data['s_kind'] == ''
+    assert form.warnings == ['Required field Ver is empty; please fill it in']
+    form = build(world, 'copy', 'Requirement', data=data, item=item)
     assert not form.is_valid()
     assert 's_kind' in form.errors
     data['s_kind'] = 'TST'
